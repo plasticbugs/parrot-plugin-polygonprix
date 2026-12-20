@@ -47,6 +47,24 @@ void __attribute__((noinline)) bench_mark(void) { __asm volatile("" ::: "memory"
 int main(void) {
     bench_load(bench_data, sizeof bench_data);
     game_init();
+#ifdef PAGES
+    // the course page instead: down and up through the courses, each one
+    // built as it's picked (-DPAGES, --lists 400)
+    {
+        inputs_t in;
+        memset(&in, 0, sizeof in);
+        in.key = in.key2 = -1;
+        bench_mark();
+        for (uint32_t k = 0;; k++) {
+            in.held = k == 10 ? K_FIRE_L : k % 40 == 20 ? K_DOWN : k % 80 == 60 ? K_UP : 0;
+            size_t len;
+            game_frame(&in, 1, list, &len);
+            if (len > list_bytes_max) list_bytes_max = (uint32_t)len;
+            pictures = game_stats.pictures;
+            bench_mark();
+        }
+    }
+#endif
     game_quick_race(COURSE, VIEW, true);
     inputs_t in;
     memset(&in, 0, sizeof in);

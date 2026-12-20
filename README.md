@@ -3,8 +3,10 @@
 A 3D racing game for the ColecoVision: open-wheel cars, a field of
 rivals, four views and a clock that checkpoints add time to.
 
-This is a test build. The beginner course, Meadow Ring, is ready. The
-other two courses, records and the attract mode come later.
+Three courses: Meadow Ring for beginners, Harbour City, longer and
+hillier with tighter corners, and Summit Pass, a mountain road with
+hairpins. This is a test build. Records and the attract mode come
+later.
 
 ## Controls
 

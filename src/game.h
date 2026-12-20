@@ -26,7 +26,7 @@
 
 // ---- the courses (track.c) --------------------------------------------------------------
 #define SEG_LEN (4 * M)                         // the road is a point every 4 m
-#define SEG_MAX 1024                            // 4 km at most
+#define SEG_MAX 768                             // 3 km at most
 
 typedef struct {
     int32_t x, y, z;                            // the centre of the road
@@ -36,12 +36,15 @@ typedef struct {
     uint8_t flags;                              // SEG_*
     int8_t line;                                // the racing line, 1/8 m right of the centre
     uint8_t vmax;                               // the fastest a rival takes it, m/s
+    uint8_t clear_l, clear_r;                   // metres of ground beside it before another part of the road
 } seg_t;
 
 enum {
     SEG_KERB_L = 1, SEG_KERB_R = 2,             // kerbs and sand on that side
     SEG_CHECK = 4,                              // a checkpoint
     SEG_START = 8,                              // the start and finish line
+    SEG_WATER_R = 16,                           // water past the barrier on the right
+    SEG_BACK = 32,                              // an earlier part of the road is in sight from here
 };
 
 typedef struct {
@@ -50,7 +53,12 @@ typedef struct {
     uint8_t kind;                               // OBJ_*
 } obj_t;
 
-enum { OBJ_TREE, OBJ_PINE, OBJ_HOUSE, OBJ_STAND, OBJ_GANTRY, OBJ_ARROW_L, OBJ_ARROW_R, OBJ_TOWER, OBJ_TENT, OBJ_KINDS };
+enum {
+    OBJ_TREE, OBJ_PINE, OBJ_HOUSE, OBJ_STAND, OBJ_GANTRY, OBJ_ARROW_L, OBJ_ARROW_R, OBJ_TOWER, OBJ_TENT,
+    OBJ_BLOCK, OBJ_FLATS, OBJ_SHED, OBJ_CRANE, OBJ_BEACON,     // Harbour City
+    OBJ_ROCK, OBJ_CLIFF, OBJ_HUT, OBJ_FIR,                     // Summit Pass
+    OBJ_KINDS
+};
 
 typedef struct {
     const char *name;
@@ -58,6 +66,9 @@ typedef struct {
     int time0;                                  // seconds on the clock at the start
     int check_time[3];                          // seconds each checkpoint adds (the line is the last)
     uint8_t sky, ground, hills;                 // colours
+    uint8_t caps;                               // the far peaks' snow, 0 for none
+    bool skyline;                               // the far hills are towers
+    uint8_t rival_a;                            // m/s/s the rivals corner at: the harder the course, the more
 } course_info_t;
 
 typedef struct {
@@ -66,13 +77,17 @@ typedef struct {
     int32_t len;                                // the lap, 1/256 m
     seg_t seg[SEG_MAX];
     int nobj;
-    obj_t obj[192];
+    obj_t obj[320];
     uint16_t obj_first[SEG_MAX + 1];            // obj[] in seg order: the first at or after each point
     int ncheck;
     uint16_t check[4];                          // the checkpoints' points, in order
 } course_t;
 
-extern course_t course;
+// the course raced (and shown): one of the three, each built once, the
+// first time it's asked for (game_init() asks for all three, so the
+// pages and the race start never wait for a build)
+extern course_t *course_p;
+#define course (*course_p)
 void course_build(int which);
 int course_count(void);
 const course_info_t *course_info(int which);

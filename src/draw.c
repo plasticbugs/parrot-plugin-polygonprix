@@ -121,6 +121,47 @@ static const part_t m_tower[] = {
 static const part_t m_tent[] = {
     PYR(-70, 70, -70, 70, 0, 90, 13),
 };
+// Harbour City (+x is toward the road)
+static const part_t m_block[] = {                // a tower, 22 m
+    BOX(-120, 120, 0, 440, -100, 100, 15),
+    BOX(-80, 80, 440, 500, -60, 60, 14),
+};
+static const part_t m_flats[] = {                // a low block of flats
+    BOX(-150, 150, 0, 200, -180, 180, 9),
+};
+static const part_t m_shed[] = {
+    BOX(-120, 120, 0, 120, -220, 220, 14),
+    {-130, 130, -230, 230, 120, 0, 0, -230, 230, 190, 6},
+};
+static const part_t m_crane[] = {
+    BOX(-100, -80, 0, 420, -15, 15, 10), BOX(80, 100, 0, 420, -15, 15, 10),
+    BOX(-100, 100, 400, 440, -20, 20, 10),
+    BOX(-560, -100, 380, 410, -10, 10, 8),
+};
+static const part_t m_beacon[] = {
+    BOX(-110, 110, 0, 40, -110, 110, 14),
+    {-70, 70, -70, 70, 40, -40, 40, -40, 40, 560, 15},
+    BOX(-50, 50, 560, 620, -50, 50, 8),
+    PYR(-60, 60, -60, 60, 620, 680, 1),
+};
+// Summit Pass
+static const part_t m_rock[] = {
+    {-90, 90, -70, 70, 0, -50, 40, -40, 50, 80, 14},
+    {-50, 40, -40, 50, 80, -20, 10, -10, 20, 120, 14},
+};
+static const part_t m_cliff[] = {
+    {-80, 80, -240, 240, 0, -30, 40, -200, 180, 240, 14},
+    {-30, 40, -200, 180, 240, 0, 20, -140, 120, 290, 14},
+};
+static const part_t m_hut[] = {
+    BOX(-100, 100, 0, 100, -80, 80, 10),
+    {-120, 120, -100, 100, 100, 0, 0, -100, 100, 180, 15},
+};
+static const part_t m_fir[] = {
+    BOX(-3, 3, 0, 24, -3, 3, 6),
+    PYR(-40, 40, -40, 40, 20, 190, 12),
+    PYR(-18, 18, -18, 18, 120, 200, 15),
+};
 
 typedef struct {
     const part_t *parts;
@@ -131,6 +172,8 @@ typedef struct {
 static const model_t models[OBJ_KINDS] = {
     MODEL(m_tree, 150), MODEL(m_pine, 170), MODEL(m_house, 220), MODEL(m_stand, 300), MODEL(m_gantry, 400),
     MODEL(m_arrow, 120), MODEL(m_arrow, 120), MODEL(m_tower, 400), MODEL(m_tent, 160),
+    MODEL(m_block, 260), MODEL(m_flats, 220), MODEL(m_shed, 240), MODEL(m_crane, 240), MODEL(m_beacon, 420),
+    MODEL(m_rock, 150), MODEL(m_cliff, 280), MODEL(m_hut, 200), MODEL(m_fir, 170),
 };
 
 // the faces of a frustum, each going round clockwise seen from outside
@@ -268,12 +311,30 @@ static void make_peaks(void) {
     peaks_made = true;
 }
 
-static void draw_peaks(poly_canvas *pc, const fx3_cam *fc, uint8_t far_c, uint8_t near_c) {
+static void draw_peaks(poly_canvas *pc, const fx3_cam *fc, uint8_t far_c, uint8_t near_c, uint8_t caps, bool skyline) {
     if (!peaks_made) make_peaks();
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < PEAKS; i++) {
             const peak_t *k = &peaks[i];
             if (k->near != pass) continue;
+            if (skyline && !pass) {
+                // a far town: two towers in place of each far peak
+                for (int t = 0; t < 2; t++) {
+                    const uint16_t a0 = (uint16_t)(k->az - k->w / 2 + t * k->w * 3 / 5), a1 = (uint16_t)(a0 + k->w * 2 / 5);
+                    const int16_t top = (int16_t)(t ? k->h / 2 : k->h * 2 / 3);
+                    fx3_v d[4] = {
+                        {fx3_sin(a0) >> 3, -40, fx3_cos(a0) >> 3},
+                        {fx3_sin(a0) >> 3, top, fx3_cos(a0) >> 3},
+                        {fx3_sin(a1) >> 3, top, fx3_cos(a1) >> 3},
+                        {fx3_sin(a1) >> 3, -40, fx3_cos(a1) >> 3},
+                    };
+                    for (int j = 0; j < 4; j++) d[j] = fx3_dir_to_cam(fc, d[j]);
+                    poly_v s[8];
+                    const int n = fx3_face(fc, d, 4, s);
+                    if (n >= 3) poly_fill(pc, s, n, far_c);
+                }
+                continue;
+            }
             const uint16_t a0 = (uint16_t)(k->az - k->w), a1 = (uint16_t)(k->az + k->w);
             fx3_v d[3] = {
                 {fx3_sin(a0) >> 3, -40, fx3_cos(a0) >> 3},
@@ -284,12 +345,27 @@ static void draw_peaks(poly_canvas *pc, const fx3_cam *fc, uint8_t far_c, uint8_
             poly_v s[6];
             const int n = fx3_face(fc, d, 3, s);
             if (n >= 3) poly_fill(pc, s, n, pass ? near_c : far_c);
+            if (caps && !pass) {
+                // snow on the top 40% of a far peak
+                const uint16_t c0 = (uint16_t)(k->az - k->w * 2 / 5), c1 = (uint16_t)(k->az + k->w * 2 / 5);
+                const int16_t hc = (int16_t)(-40 + (k->h + 40) * 3 / 5);
+                fx3_v e[3] = {
+                    {fx3_sin(c0) >> 3, hc, fx3_cos(c0) >> 3},
+                    {fx3_sin(k->az) >> 3, k->h, fx3_cos(k->az) >> 3},
+                    {fx3_sin(c1) >> 3, hc, fx3_cos(c1) >> 3},
+                };
+                for (int j = 0; j < 3; j++) e[j] = fx3_dir_to_cam(fc, e[j]);
+                const int m = fx3_face(fc, e, 3, s);
+                if (m >= 3) poly_fill(pc, s, m, caps);
+            }
         }
 }
 
 // ---- the road ----------------------------------------------------------------------------
 enum { P_GRASS_L, P_WALL_L, P_KERB_L, P_EDGE_L, P_LINE_L, P_LINE_R, P_EDGE_R, P_KERB_R, P_WALL_R, P_GRASS_R,
-       P_TOP_L, P_TOP_R, P_DASH_L, P_DASH_R, NP };
+       P_TOP_L, P_TOP_R, P_DASH_L, P_DASH_R, P_SHORE_R, NP };
+#define QUAY (12 * M)                           // from the barrier to the water
+#define WATER 4                                 // its colour
 
 typedef struct {
     int seg;
@@ -300,6 +376,10 @@ typedef struct {
 
 #define SECTIONS 72
 static section_t sec[SECTIONS];
+static bool plain;                              // kerbs and barriers in one colour, no dashes (the views from up high)
+static bool cam_far;                            // the far view: no corner boards
+#define BACK_SECTIONS 27                        // 108 points, 432 m
+static section_t back[BACK_SECTIONS];
 
 static void make_section(section_t *x, const fx3_cam *fc, int seg) {
     const int n = course.n;
@@ -309,15 +389,18 @@ static void make_section(section_t *x, const fx3_cam *fc, int seg) {
     const uint16_t h = (uint16_t)(pv->head + (int16_t)(g->head - pv->head) / 2);
     const int32_t rx = fx3_cos(h), rz = -fx3_sin(h);           // to the right, Q15
     const int32_t half = HALF(g);
+    // the ground to each side stops short of any other part of the road
+    const int32_t gl = g->clear_l * M, gr = g->clear_r * M;
+    const int32_t shore = half + RUNOFF + QUAY < gr ? half + RUNOFF + QUAY : gr;
     const int32_t off[NP] = {
-        -70 * M, -(half + RUNOFF), -(half + KERB), -half, -half + M / 2, half - M / 2, half, half + KERB,
-        half + RUNOFF, 70 * M, -(half + RUNOFF), half + RUNOFF, -M / 5, M / 5,
+        -gl, -(half + RUNOFF), -(half + KERB), -half, -half + M / 2, half - M / 2, half, half + KERB,
+        half + RUNOFF, gr, -(half + RUNOFF), half + RUNOFF, -M / 5, M / 5, shore,
     };
     x->front = 0;
     for (int i = 0; i < NP; i++) {
         fx3_v w = {g->x + (int32_t)((int64_t)off[i] * rx >> 15), g->y, g->z + (int32_t)((int64_t)off[i] * rz >> 15)};
         if (i == P_TOP_L || i == P_TOP_R) w.y += M;
-        if (i == P_GRASS_L || i == P_GRASS_R) w.y -= M / 4;
+        if (i == P_GRASS_L || i == P_GRASS_R || i == P_SHORE_R) w.y -= M / 4;
         x->c[i] = fx3_to_cam(fc, w);
         if (x->c[i].z >= fc->near) {
             x->front |= (uint16_t)(1u << i);
@@ -343,16 +426,18 @@ static void quad(poly_canvas *pc, const fx3_cam *fc, const section_t *a, int ia,
     if (n >= 3) poly_fill(pc, out, n, col);
 }
 
+#define NO_GRASS 0xFF                           // (draw_strip's ground: leave the grass out)
 static void draw_strip(poly_canvas *pc, const fx3_cam *fc, const section_t *a, const section_t *b, int step,
                        uint8_t ground, int32_t dist) {
     const seg_t *g = &course.seg[b->seg];
     const bool corner = g->flags & (SEG_KERB_L | SEG_KERB_R);
     const bool fine = step == 1;
-    quad(pc, fc, a, P_GRASS_L, P_GRASS_R, b, P_GRASS_R, P_GRASS_L, ground);
+    if (ground != NO_GRASS) quad(pc, fc, a, P_GRASS_L, P_GRASS_R, b, P_GRASS_R, P_GRASS_L, ground);
+    if (g->flags & SEG_WATER_R) quad(pc, fc, a, P_SHORE_R, P_GRASS_R, b, P_GRASS_R, P_SHORE_R, WATER);
     if (corner) {
         quad(pc, fc, a, P_WALL_L, P_KERB_L, b, P_KERB_L, P_WALL_L, 10);
         quad(pc, fc, a, P_KERB_R, P_WALL_R, b, P_WALL_R, P_KERB_R, 10);
-        const uint8_t k = dist < 40 * M ? (b->seg & 1 ? 15 : 8) : fine ? (b->seg & 2 ? 15 : 8) : 8;
+        const uint8_t k = plain ? 8 : dist < 40 * M ? (b->seg & 1 ? 15 : 8) : fine ? (b->seg & 2 ? 15 : 8) : 8;
         quad(pc, fc, a, P_KERB_L, P_EDGE_L, b, P_EDGE_L, P_KERB_L, k);
         quad(pc, fc, a, P_EDGE_R, P_KERB_R, b, P_KERB_R, P_EDGE_R, k);
     }
@@ -364,10 +449,10 @@ static void draw_strip(poly_canvas *pc, const fx3_cam *fc, const section_t *a, c
             quad(pc, fc, a, P_EDGE_L, P_LINE_L, b, P_LINE_L, P_EDGE_L, 15);
             quad(pc, fc, a, P_LINE_R, P_EDGE_R, b, P_EDGE_R, P_LINE_R, 15);
         }
-        if (fine && b->seg % 3 == 0) quad(pc, fc, a, P_DASH_L, P_DASH_R, b, P_DASH_R, P_DASH_L, 15);
+        if (fine && !plain && b->seg % 3 == 0) quad(pc, fc, a, P_DASH_L, P_DASH_R, b, P_DASH_R, P_DASH_L, 15);
     }
     if (dist < 150 * M) {
-        const uint8_t w = corner && fine ? (b->seg & 2 ? 15 : 8) : 15;
+        const uint8_t w = corner && fine && !plain ? (b->seg & 2 ? 15 : 8) : 15;
         quad(pc, fc, a, P_TOP_L, P_WALL_L, b, P_WALL_L, P_TOP_L, w);
         quad(pc, fc, a, P_WALL_R, P_TOP_R, b, P_TOP_R, P_WALL_R, w);
     }
@@ -375,6 +460,7 @@ static void draw_strip(poly_canvas *pc, const fx3_cam *fc, const section_t *a, c
 
 static void draw_object(poly_canvas *pc, const fx3_cam *fc, const obj_t *o, const fx3_v *eye) {
     const model_t *m = &models[o->kind];
+    if (cam_far && (o->kind == OBJ_ARROW_L || o->kind == OBJ_ARROW_R)) return;     // (the corners are in sight from up there)
     fx3_v at;
     uint16_t h;
     track_pos(o->seg * SEG_LEN, o->side * M, &at, &h);
@@ -416,11 +502,16 @@ void draw_world(poly_canvas *pc, const camera_t *cam, const car_t *player) {
     const int32_t cy = vw->horizon * POLY_SUB +
                        (int32_t)((int64_t)vw->focal * POLY_SUB * fx3_sin((uint16_t)vw->pitch) / fx3_cos((uint16_t)vw->pitch));
     fx3_cam_set(&fc, eye, yaw, vw->pitch, 128 * POLY_SUB, cy, vw->focal, M / 2);
+    // From up high, the kerbs and barriers are one colour and the road has
+    // no dashes: their stripes move in every picture, and the bytes are
+    // what the two high views run short of
+    plain = cam->view >= VIEW_HIGH;
+    cam_far = cam->view == VIEW_FAR;
     // the sky, a haze along the horizon, the far hills, the ground
     const int hy = vw->horizon;
     poly_rect(pc, 0, 0, 256, hy - 8, ci->sky);                  // (the ground below the horizon is drawn once)
     poly_rect(pc, 0, hy - 8, 256, 8, ci->sky == 5 ? 7 : 15);
-    draw_peaks(pc, &fc, ci->hills, 12);
+    draw_peaks(pc, &fc, ci->hills, 12, ci->caps, ci->skyline);
     poly_rect(pc, 0, hy, 256, 192 - hy, ci->ground);
     // the road's sections in sight, near to far, closer together near the camera
     const int n = course.n;
@@ -452,6 +543,27 @@ void draw_world(poly_canvas *pc, const camera_t *cam, const car_t *player) {
         int nearer = 0;
         for (int j = 0; j < ncars; j++) nearer += far[j] < far[i] || (far[j] == far[i] && j < i);
         full[i] = nearer < (cam->view >= VIEW_HIGH ? CARS_FULL / 2 : CARS_FULL);    // (cars are small from up high)
+    }
+    // an earlier stretch of road in sight, across a hairpin or the infield:
+    // drawn first and coarsely, earliest (farthest ahead of the camera) first
+    if (course.seg[player->seg].flags & SEG_BACK) {
+        int nb = 0;
+        for (int kb = first - 4 * BACK_SECTIONS; kb <= first && nb < BACK_SECTIONS; kb += 4) make_section(&back[nb++], &fc, kb);
+        for (int j = 0; j + 1 < nb; j++) {
+            const section_t *a = &back[j + 1], *b = &back[j];
+            if (!a->front && !b->front) continue;
+            // (its grass below the eye is on the ground drawn already, in the same colour)
+            const bool low = course.seg[a->seg].y < eye.y && course.seg[b->seg].y < eye.y;
+            draw_strip(pc, &fc, a, b, 4, low ? NO_GRASS : ci->ground, 200 * M);
+            for (int s = 3; s >= 0; s--) {
+                const int sg = (b->seg + s) % n;
+                for (int o = course.obj_first[sg]; o < course.obj_first[sg + 1]; o++) draw_object(pc, &fc, &course.obj[o], &eye);
+            }
+            for (int i = 1; i < ncars; i++) {
+                const int rel = ((car_seg[i] - b->seg) % n + n) % n;
+                if (rel < 4) draw_car(pc, &fc, &cars[i], false);
+            }
+        }
     }
     // far to near
     for (int j = count - 2; j >= 0; j--) {

@@ -6,11 +6,13 @@
 //
 //   cc -std=c11 -O2 -Ilib -Isrc test/handling.c src/car.c src/track.c lib/fix3d/fix3d.c -o handling
 //
-// 1. An average driver round Meadow Ring: the stick's push on or off (with
-//    a reaction of 0.1 s), or an analog stick, or a wheel turned in steps,
-//    aiming at the middle of the road, the throttle flat but for a lift
-//    and a brake before the slowest turns. Laps 2 and 3 must stay on the
-//    road and never slide.
+// 1. An average driver round each course: the stick's push on or off
+//    (with a reaction of 0.1 s), or an analog stick, or a wheel turned in
+//    steps, aiming at the middle of the road, the throttle flat but for a
+//    lift and a brake before the slower turns. On Meadow Ring laps 2 and 3
+//    must stay on the road and never slide. On the harder courses they
+//    may run wide onto the sand when they come into a tight turn too fast,
+//    but never far, and never into the barrier.
 // 2. Races against the 11 rivals, for a poor, an average and a good
 //    driver, with the game's clock. The poor one must still have cars to
 //    pass and the leader in reach, the average one must finish, and the
@@ -63,7 +65,7 @@ static void think(const driver_t *dr, mind_t *m, const car_t *p, int f, drive_t 
     }
     // its sense of a turn's speed: a rival's, as if they cornered at 23 m/s/s
     const int32_t vt = (int32_t)((int64_t)course.seg[seg_at(p->s + 30 * M)].vmax * M *
-                                 fx3_isqrt((uint64_t)23 * 4096 / RIVAL_A) / 64);
+                                 fx3_isqrt((uint64_t)23 * 4096 / course.info->rival_a) / 64);
     d->throttle = 255;
     if (p->v > vt * dr->lift / 100) {
         d->throttle = 0;
@@ -71,11 +73,11 @@ static void think(const driver_t *dr, mind_t *m, const car_t *p, int f, drive_t 
     }
 }
 
-static void lap_test(const char *name, int input) {
+static void lap_test(const char *name, int input, int which) {
     const driver_t dr = {6, 125, 140, false, input};
     mind_t m;
     memset(&m, 0, sizeof m);
-    course_build(0);
+    course_build(which);
     cars_grid(0);
     car_t *p = &cars[0];
     int off = 0, slide = 0, hits = 0, lapf = 0;
@@ -104,7 +106,8 @@ static void lap_test(const char *name, int input) {
            "closest to the edge %.1f m %s\n",
            name, laps[1], laps[2], (int)(n ? kmh / n : 0), off, slide, hits, worst < 0 ? -worst / 256.0 : worst / 256.0,
            worst < 0 ? "inside" : "outside");
-    CHECK(off == 0 && slide == 0 && hits == 0, "%s: an average driver left the road or slid", name);
+    if (which == 0) CHECK(off == 0 && slide == 0 && hits == 0, "%s: an average driver left the road or slid", name);
+    else CHECK(hits == 0 && worst < 3 * M, "%s: an average driver hit the barrier or ran far wide", name);
 }
 
 typedef struct {
@@ -166,12 +169,17 @@ static result_t race(const char *name, const driver_t *dr, int which) {
 }
 
 int main(void) {
-    printf("handling: an average driver, laps 2 and 3 of Meadow Ring\n");
-    lap_test("the stick's push", 0);
-    lap_test("an analog stick", 1);
-    lap_test("a wheel in steps", 2);
+    printf("handling: an average driver, laps 2 and 3 of %s\n", course_info(0)->name);
+    lap_test("the stick's push", 0, 0);
+    lap_test("an analog stick", 1, 0);
+    lap_test("a wheel in steps", 2, 0);
+    for (int which = 1; which < course_count(); which++) {
+        printf("handling: an average driver, laps 2 and 3 of %s\n", course_info(which)->name);
+        lap_test("the stick's push", 0, which);
+        lap_test("an analog stick", 1, which);
+    }
     static const driver_t poor = {14, 100, 112, false, 0}, avg = {6, 112, 125, false, 0}, good = {4, 128, 140, true, 0};
-    for (int which = 0; which < 1; which++) {       // (the courses that are open)
+    for (int which = 0; which < course_count(); which++) {
         printf("handling: %s, races with 11 rivals\n", course_info(which)->name);
         result_t r = race("a poor", &poor, which);
         CHECK(r.gained >= 3 && r.leader < 250, "the poor driver had no cars to pass, or the leader got away");

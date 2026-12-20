@@ -96,7 +96,7 @@ void game_init(void) {
     g2buf_order(&g2, rows);
     cam.view = VIEW_LOW;
     course_no = 0;
-    course_build(0);
+    for (int k = course_count() - 1; k >= 0; k--) course_build(k);     // (about 0.13 s, before the first picture)
     go(ST_TITLE);
 }
 
@@ -377,19 +377,18 @@ static void draw_course_page(uint8_t *pix) {
     text2(pix, 4, 1, "COURSE", 11, 1);
     static const char *const level[3] = {"BEGINNER", "INTERMEDIATE", "EXPERT"};
     for (int i = 0; i < course_count(); i++) {
-        const bool sel = i == menu_sel, open = i == 0;
+        const bool sel = i == menu_sel;
         text(pix, 3, 6 + i * 4, level[i], (uint8_t)(sel ? 11 : 14), 1);
-        text(pix, 4, 7 + i * 4, course_info(i)->name, (uint8_t)(open ? (sel ? 15 : 14) : 14), 1);
-        if (!open) text(pix, 4, 8 + i * 4, "NOT YET", 6, 1);
+        text(pix, 4, 7 + i * 4, course_info(i)->name, (uint8_t)(sel ? 15 : 14), 1);
         if (sel) text(pix, 2, 6 + i * 4, "*", 11, 1);
     }
-    if (menu_sel == 0) {
-        panel(pix, 18, 6, 12, 12, 12);
-        draw_course_map(&pc, 18 * 8, 6 * 8, 96, 96, 15);
-        char s[24];
-        snprintf(s, sizeof s, "%d.%d KM %d LAPS", (int)(course.len / M / 1000), (int)(course.len / M / 100 % 10), course.info->laps);
-        text(pix, 17, 19, s, 15, 1);
-    }
+    // the picked course from above (course_build() has it)
+    panel(pix, 18, 6, 12, 12, 12);
+    draw_course_map(&pc, 18 * 8, 6 * 8, 96, 96, 15);
+    char s[24];
+    const int hm = (int)((course.len / M + 50) / 100);       // (to the nearest 100 m)
+    snprintf(s, sizeof s, "%d.%d KM %d LAPS", hm / 10, hm % 10, course.info->laps);
+    text(pix, 17, 19, s, 15, 1);
     text(pix, 3, 22, "UP DOWN  FIRE TO PICK", 14, 1);
 }
 
@@ -448,9 +447,9 @@ static void step(const events_t *e) {
         if (fire) { sound_jingle(JINGLE_PICK); menu_sel = course_no; go(ST_COURSE); }
         break;
     case ST_COURSE:
-        if (e->pressed & K_UP && menu_sel > 0) { menu_sel--; sound_jingle(JINGLE_MOVE); }
-        if (e->pressed & K_DOWN && menu_sel < course_count() - 1) { menu_sel++; sound_jingle(JINGLE_MOVE); }
-        if (fire && menu_sel == 0) { course_no = menu_sel; sound_jingle(JINGLE_PICK); go(ST_GEARBOX); }
+        if (e->pressed & K_UP && menu_sel > 0) { menu_sel--; course_build(menu_sel); sound_jingle(JINGLE_MOVE); }
+        if (e->pressed & K_DOWN && menu_sel < course_count() - 1) { menu_sel++; course_build(menu_sel); sound_jingle(JINGLE_MOVE); }
+        if (fire) { course_no = menu_sel; sound_jingle(JINGLE_PICK); go(ST_GEARBOX); }
         break;
     case ST_GEARBOX:
         if (e->pressed & (K_UP | K_DOWN | K_LEFT | K_RIGHT)) { manual = !manual; sound_jingle(JINGLE_MOVE); }

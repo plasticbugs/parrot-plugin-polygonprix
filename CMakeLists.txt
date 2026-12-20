@@ -35,5 +35,5 @@ cvcart_features(polygon_prix PADS ANALOG)     # USB pads, with their triggers' t
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
-cvcart_plugin(polygon_prix ID parrotcart.racer NAME "Polygon Prix" VERSION 0.1.1 BY "Parrot Cart"
+cvcart_plugin(polygon_prix ID parrotcart.racer NAME "Polygon Prix" VERSION 0.2.0 BY "Parrot Cart"
               ICON src/icon.txt README README.md FILE RACER.CVP)
