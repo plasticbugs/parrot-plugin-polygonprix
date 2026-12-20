@@ -65,7 +65,8 @@ It's timed for the plugin's clock, 150 MHz or 200 with `CLOCK 200`.
 - **The budget.** A frame is 59,736 Z80 cycles, and the vertical blank
   is the first 15,960 of them. Add up each list's cost as you build it,
   by the costs in `gbkernel.asm`'s header: 480 for the kernel's start
-  (660 with `CONTROLLER2`), a video RAM run 106 plus 23 a byte in the
+  (660 with `CONTROLLER2`, 830 with `SPINNER`, which also keeps 302 of
+  the blank and 906 of the frame free for the spinner), a video RAM run 106 plus 23 a byte in the
   blank and 31 a byte after it, sound 75 plus 52 a byte (the chip holds
   the Z80 for about 29 cycles at each byte), a register 114, and 54 and
   52 for the two ends. The models in `test/run.sh` and the simulator
@@ -382,7 +383,7 @@ their READMEs have the code a board needs.
   list until `cvf_publish()` takes it and never drop one. Once nothing
   is waiting, each list sends 512 bytes and a register of what the
   console should already hold, so a misread byte is gone within 32
-  lists. With `CONTROLLER2`, set `start_t` to 660.
+  lists. With `CONTROLLER2`, set `start_t` to 660 (830 with `SPINNER`).
 - **More than 4 sprites on a line.** The console's chip leaves out the
   fifth sprite on a line and those after it, as the machine did, and it
   draws the picture, so the limit can't be lifted. What a plugin can do
@@ -532,14 +533,17 @@ arcade game would be coins.
 A game with a dial or spinner (Star Trek, Tempest) takes it from
 `lib/dial/dial.h`: `dial_update(&dial, left, right)` once a list gives
 the dial's move from the stick held left or right (faster the longer
-it's held), a pad's left stick in proportion, and a mouse's x.
+it's held), a pad's left stick in proportion, and a mouse's x. A real
+spinner on the console (a Super Action Controller, a Driving Module or
+a Roller Controller) needs `parrotcart_frames(mygame SPINNER)`: add
+`cvf_spinner()`'s change since the last list to the move
+(`docs/hardware.md`, "Spinners").
 
 A twin-stick game moves with controller 1's stick and fires the way
 controller 2's stick points, in 8 directions. Build it with
 `parrotcart_frames(mygame CONTROLLER2)` so the kernel reads controller 2.
 On a USB pad, the left stick moves and the right stick fires. A pad
-whose right stick doesn't read (a DualShock 4, `docs/features.md`) fires
-with the face buttons: top up, bottom down, left left, right right, and
+with no right stick fires with the face buttons: top up, bottom down, left left, right right, and
 two at once for a diagonal. Keypad 1 and 2, * and # do what they do in
 every arcade game, on controller 1.
 

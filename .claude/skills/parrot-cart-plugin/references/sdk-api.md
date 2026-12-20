@@ -53,7 +53,9 @@ uses `arc_roms_need()` (`lib/arcade/arcroms.h`), which does all of that.
 `parrotcart_frames()` is `cvframes_use()` and `cvframes_serve2()` (the
 two-sample bus loop) with `cvscale.c` built in. Use it rather than
 `cvframes_use()` alone. `parrotcart_frames(myplugin CONTROLLER2)` also
-reads the console's controller 2, for `cvf_input2()`. A Lua plugin uses
+reads the console's controller 2, for `cvf_input2()`.
+`parrotcart_frames(myplugin SPINNER)` reads controller 2 and counts a
+spinner on port 1, for `cvf_spinner()`. A Lua plugin uses
 `parrotcart_lua(target MAIN src/main.lua FILES ... HOME /FOLDER)` instead
 of `parrotcart_screen()` (`docs/lua.md`).
 `cvpad_use()` and `cvcart_features(... PADS)` build the USB code, TinyUSB
@@ -134,6 +136,7 @@ to date.
 | `cvf_publish(list, n)` | the console runs it at the next frame's start |
 | `cvf_input(&joy, &fire, &key)` | controller 1 as the kernel read it, low means pressed (or use `cvinput.h`) |
 | `cvf_input2(&joy, &fire, &key)` | controller 2, the same way. Only with `parrotcart_frames(myplugin CONTROLLER2)`, which makes the kernel's start cost 660 cycles instead of 480 |
+| `cvf_spinner()` | port 1's spinner (Super Action Controller, Driving Module, Roller Controller's left and right): an `int32_t`, the steps turned since the start. Only with `parrotcart_frames(myplugin SPINNER)`: the start costs 830 cycles (`CVF_SPIN_START_T`), each step 151 wherever it lands, and a list leaves 2 steps of its blank and 6 of its frame free (`CVF_SPIN_*`, `docs/hardware.md`). The Driving Module's pedal is `cvf_input()`'s left fire; `cvin_sac_button(key)` (`cvinput.h`) gives a Super Action Controller's purple (8) and blue (4) buttons |
 | `cvf_on_exit(fn)` | runs once on the way back to the menu, with the console parked: write saves here. It has `CVF_EXIT_MS` (3 s), then the watchdog reboots into the menu |
 | `cvf_note(text)` | the note for the menu |
 | `cvf_bus_counts(&unsel, &early, &unhdr)` | what the bus loop refused since the start: addresses that looked like a select, selects taken as their read ended, addresses that looked like the header. For the note |
@@ -229,7 +232,7 @@ the kernels already allow for.
 ```c
 cvusb_start();                                  // once, after cvk_start/cvf_start
 cvusb_task();                                   // every pass, never waits
-gamepad_t p;   if (cvusb_pad(0, &p)) ...        // PADS
+gamepad_t p;   if (cvusb_pad(0, &p)) ...        // PADS; with PADS ANALOG, p.lt p.rt 0-255 too
 cvkey_t k;     while (cvusb_key(&k)) ...        // KEYBOARD: usage, mods, ascii, down
 cvmouse_t m;   if (cvusb_mouse(&m)) ...         // MOUSE
 uint8_t msg[3]; while (cvusb_midi_read(msg) > 0) ...   // MIDI_IN or MIDI_OUT
@@ -246,6 +249,10 @@ the switch. `cvusb_pad_kind(n)` names the pad: `"SWITCH PRO"`,
 entry in the firmware's pad table (`SDK/cvpadtab.h`, `SDK/padtable.txt`).
 From firmware 1.17 the SDK reads a pad that table has before its own
 drivers, so new pads reach a plugin through a firmware update.
+`cvcart_features(myplugin PADS ANALOG)` adds the triggers' travel,
+`p.lt` and `p.rt` from 0 to 255, and `p.analog` (1 when the pad sent it:
+Xbox pads, DualShock 4, DualSense, a wheel's pedals; 0 when they're
+`GP_ZL`/`GP_ZR` as 0 or 255). A wheel's steering is `p.lx`.
 
 For MIDI that must keep time while the loop is sometimes busy (an
 emulator's music, a sequencer), add `MIDI_TIMED` to `MIDI_IN` or

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Parrot Cart contributors
+//
 // lib/g2buf's smoke test (the kit's own), run by lib/test.sh: polygons
 // filled with lib/poly, each picture through g2buf, its lists played into
 // a model of the console's VRAM. The TV must show the last picture until
@@ -33,6 +36,7 @@ static void show(uint8_t *out) {
 static uint8_t want_shown[256 * 192], now[256 * 192];
 static int runs_off(const uint8_t *shown, const uint8_t *cv);
 static int switches;
+static int crowded;                          // the overflow part: pictures need not be exact
 
 // one part of a list; after each command, the screen must be what it was,
 // but at a switch. Returns the cost by the kernel's table.
@@ -63,7 +67,7 @@ static const uint8_t *run_part(const uint8_t *p, int blank, uint32_t *cost, cons
             else memset(want_shown, 1, sizeof want_shown);
             switches++;
             show(now);
-            if (next_pic && runs_off(now, next_pic)) CHECK(0, "a switch to a picture not as drawn");
+            if (next_pic && !crowded && runs_off(now, next_pic)) CHECK(0, "a switch to a picture not as drawn");
             memcpy(want_shown, now, sizeof now);
         } else {
             CHECK(0, "bad command %d", op);
@@ -100,6 +104,12 @@ static int runs_off(const uint8_t *shown, const uint8_t *cv) {
         if (n <= 2 && memcmp(shown + i, cv + i, 8)) bad++;
     }
     return bad;
+}
+
+// the last picture shown: its runs of one or two colours exactly
+static int runs_off_last(int k) {
+    show(now);
+    return runs_off(now, canvas[k ^ 1]);
 }
 
 int main(void) {
@@ -163,15 +173,93 @@ int main(void) {
         if (c > worst) worst = c;
         lists++;
     }
+    // too much for the tiles: pictures of small noisy triangles, so a third
+    // runs out of slots. The TV must still change only at the switches.
+    const int last_ok = runs_off_last(k);
+    CHECK(switches == (int)pictures + 1, "%d switches for %u pictures and the start", switches, pictures);
+    crowded = 1;
+    static const uint8_t rows[24] = {0, 1, 7, 6, 5, 4, 3, 2, 15, 14, 13, 12, 11, 10, 9, 8, 23, 22, 21, 20, 19, 18, 17, 16};
+    g2buf_order(&g, rows);
+    uint32_t over = 0;
+    for (int frame = 0; frame < 240; frame++) {
+        if (g2buf_idle(&g)) {
+            poly_init(&pc, canvas[k]);
+            poly_clear(&pc, 4);
+            for (int b = 0; b < 400; b++) {
+                const int x = rn(256), y = rn(192);
+                poly_v t[3] = {{x * 16, y * 16}, {(x + 3 + rn(9)) * 16, (y + rn(5)) * 16}, {(x + rn(6)) * 16, (y + 4 + rn(7)) * 16}};
+                poly_fill(&pc, t, 3, (uint8_t)(2 + rn(14)));
+            }
+            g2buf_picture(&g, canvas[k], canvas[k ^ 1]);
+            over += g.now.overflow;
+            pictures++;
+            k ^= 1;
+        }
+        size_t len = 0;
+        uint32_t cost = G2_START_T;
+        g2buf_vblank(&g, list, &len, &cost, G2_BLANK_LIMIT - G2_END_T);
+        list[len++] = 0;
+        cost += G2_END_T;
+        g2buf_active(&g, list, &len, &cost, G2_LIST_LIMIT - G2_END_T);
+        list[len++] = 0;
+        uint32_t c = G2_START_T;
+        const uint8_t *p = run_part(list, 1, &c, canvas[k ^ 1]);
+        check_still();
+        p = run_part(p, 0, &c, canvas[k ^ 1]);
+        check_still();
+        if (c > worst) worst = c;
+    }
+    // the hold: a small picture, written in one list, waits for its switch
+    // until the hold is let go
+    while (!g2buf_idle(&g)) {
+        size_t len = 0;
+        uint32_t cost = G2_START_T;
+        g2buf_vblank(&g, list, &len, &cost, G2_BLANK_LIMIT - G2_END_T);
+        list[len++] = 0;
+        g2buf_active(&g, list, &len, &cost, G2_LIST_LIMIT - G2_END_T);
+        list[len++] = 0;
+        uint32_t c = G2_START_T;
+        run_part(run_part(list, 1, &c, canvas[k ^ 1]), 0, &c, canvas[k ^ 1]);
+    }
+    poly_init(&pc, canvas[k]);
+    poly_clear(&pc, 4);
+    poly_rect(&pc, 8, 8, 16, 16, 9);
+    g2buf_picture(&g, canvas[k], canvas[k ^ 1]);
+    g.hold = true;
+    const int before = switches;
+    int held_lists = 0;
+    for (int i = 0; i < 4; i++) {
+        size_t len = 0;
+        uint32_t cost = G2_START_T;
+        CHECK(!g2buf_vblank(&g, list, &len, &cost, G2_BLANK_LIMIT - G2_END_T), "a switch while held");
+        list[len++] = 0;
+        g2buf_active(&g, list, &len, &cost, G2_LIST_LIMIT - G2_END_T);
+        list[len++] = 0;
+        uint32_t c = G2_START_T;
+        run_part(run_part(list, 1, &c, canvas[k ^ 1]), 0, &c, canvas[k]);
+        held_lists++;
+    }
+    CHECK(switches == before && g.state == G2_FLIP, "the held picture switched or isn't written");
+    g.hold = false;
+    {
+        size_t len = 0;
+        uint32_t cost = G2_START_T;
+        CHECK(g2buf_vblank(&g, list, &len, &cost, G2_BLANK_LIMIT - G2_END_T), "no switch when let go");
+        list[len++] = 0;
+        list[len++] = 0;
+        uint32_t c = G2_START_T;
+        run_part(run_part(list, 1, &c, canvas[k]), 0, &c, canvas[k]);
+        show(now);
+        CHECK(switches == before + 1 && runs_off(now, canvas[k]) == 0, "the held picture as drawn");
+    }
+    (void)held_lists;
+    CHECK(over > 0, "the crowded pictures didn't overflow");
+    CHECK(last_ok == 0, "%d runs of the last picture aren't as drawn", last_ok);
     CHECK(worst_blank <= G2_BLANK_LIMIT, "a blank part of %u T", worst_blank);
     CHECK(worst <= G2_LIST_LIMIT, "a list of %u T", worst);
-    CHECK(switches == (int)pictures + 1, "%d switches for %u pictures and the start", switches, pictures);
-    // the last picture shown: its runs of one or two colours exactly
-    show(now);
-    const int off = runs_off(now, canvas[k ^ 1]);
+    CHECK(switches >= (int)pictures, "%d switches for %u pictures", switches, pictures);
     (void)expect;
-    CHECK(off == 0, "%d runs of the last picture aren't as drawn", off);
-    CHECK(g.last.overflow == 0, "%u cells overflowed", g.last.overflow);
+    printf("lib/g2buf: %u crowded cells a picture\n", over / 120);
     printf("lib/g2buf: %u pictures in %u lists, %u bytes a picture, worst blank part %u T, list %u T\n",
            pictures, lists, bytes / (pictures ? pictures : 1), worst_blank, worst);
     printf(fails ? "lib/g2buf: %d FAILED\n" : "lib/g2buf: ok\n", fails);

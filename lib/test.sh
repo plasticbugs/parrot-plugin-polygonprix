@@ -10,7 +10,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/parrotcart-lib.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 flags="-std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -Wall -Wextra -Wno-missing-field-initializers"
 sdk=$kit/sdk/firmware/revc/sdk
-for t in z80 z80-compact z80-compact2 z80-refresh z80-idle z80lite sched mcs48 mb88 namco er2055 sp0250 ay8910 ay8910-small m6809 m6800 m6502 pokey avgdvg discrete discrete-float wsg scalen resnet dial nescv nescv-fast arcade tms9918 ay2sn dips; do
+for t in z80 z80-compact z80-compact2 z80-refresh z80-idle z80lite sched mcs48 mb88 namco er2055 sp0250 ay8910 ay8910-small m6809 m6800 m6502 pokey avgdvg discrete discrete-float wsg scalen resnet dial nescv nescv-fast arcade tms9918 ay2sn dips poly g2buf fix3d; do
     extra= src=$t
     case $t in
         z80-compact) src=z80 extra=-DZ80_COMPACT ;;
@@ -31,6 +31,9 @@ for t in z80 z80-compact z80-compact2 z80-refresh z80-idle z80lite sched mcs48 m
         tms9918) extra="$kit/lib/tms9918/tms.c $kit/lib/tms9918/mirror.c" ;;
         ay2sn) extra="$kit/lib/ay2sn/ay2sn.c" ;;
         dips) extra="$kit/lib/dips/dips.c" ;;
+        poly) extra="$kit/lib/poly/poly.c" ;;
+        g2buf) extra="$kit/lib/g2buf/g2buf.c $kit/lib/poly/poly.c" ;;
+        fix3d) extra="$kit/lib/fix3d/fix3d.c $kit/lib/poly/poly.c -lm" ;;
         arcade) extra="$kit/lib/arcade/arclist.c $kit/lib/arcade/arcdac.c $kit/lib/arcade/arcscreen.c
             $kit/lib/arcade/arcroms.c $sdk/swzip.c $sdk/../sdplayer/fsro.c -lm" ;;
     esac

@@ -70,6 +70,20 @@ static inline int cvin_decode_key(uint8_t lines) {
     return key[lines & 15];
 }
 
+// The Super Action Controller's purple and blue buttons come on the keypad's
+// lines as codes no key has: CVIN_SAC_PURPLE (8) with the purple one held,
+// CVIN_SAC_BLUE (4) with the blue one. cvin_decode_key() reads both as no
+// key (-1), as it always has; cvin_sac_button() names them, for a plugin
+// that wants them. Its yellow and orange buttons are the left and right
+// fire buttons, and its wheel is the spinner (cvframes.h: cvf_spinner()).
+enum { CVIN_SAC_PURPLE = 8, CVIN_SAC_BLUE = 4 };
+
+// the keypad's 4 lines -> CVIN_SAC_PURPLE, CVIN_SAC_BLUE, or 0 (neither: a key, or none)
+static inline int cvin_sac_button(uint8_t lines) {
+    lines &= 15;
+    return lines == CVIN_SAC_PURPLE || lines == CVIN_SAC_BLUE ? lines : 0;
+}
+
 // The screen kernel: one report from cvk_report() (HELLO and ACK are
 // ignored). True when the console's controller changed.
 static inline bool cvin_report(cvin_t *in, int kind, uint8_t bits) {

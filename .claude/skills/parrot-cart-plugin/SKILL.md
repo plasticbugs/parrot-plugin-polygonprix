@@ -353,9 +353,11 @@ them, so don't go looking for them when the kit already shows the way.
 | tools, building, the first run on a cart | `docs/getting-started.md` |
 | the chip, memory, the two kernels, budgets | `docs/hardware.md` |
 | ID, version, size, HOME, OPENS, USES, what a plugin must do | `docs/plugin-rules.md` |
-| USB pads, keyboard, mouse, MIDI (and MIDI on time, `MIDI_TIMED`), PSRAM, saves | `docs/features.md` |
+| USB pads, keyboard, mouse, MIDI (and MIDI on time, `MIDI_TIMED`), PSRAM, saves; a pad's analog triggers or a wheel's pedals (`PADS ANALOG`) | `docs/features.md` |
+| the console's spinners (Super Action Controller, Driving Module, Roller Controller: `parrotcart_frames(mygame SPINNER)`, `cvf_spinner()`), the Driving Module's pedal, the Super Action Controller's buttons | `docs/hardware.md`, "Spinners"; `test/spinner` |
 | the simulator, its keys and options | `docs/simulator.md` |
 | tests, how loud, and what only a console shows | `docs/testing.md` |
+| a 3D picture or anything that changes most of the screen: flat polygons, fixed-point 3D, a whole picture shown in Graphics II without tearing, and the bench for it | `lib/poly/README.md`, `lib/fix3d/README.md`, `lib/g2buf/README.md`, `docs/testing.md` ("Polygons on the cart") |
 | Lua: the API, speed, memory, scripts as apps | `docs/lua.md`, and the `parrot-cart-lua` skill |
 | the README the cart shows (30 columns) | `docs/readme-spec.md` |
 | icons, screenshots | `docs/icons.md`, `docs/screenshots.md` |

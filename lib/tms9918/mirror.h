@@ -64,7 +64,7 @@
 #define MIRROR_LIST_MAX      4096   // bytes (CVF_LIST_MAX); a list never comes near it
 #define MIRROR_HOLD_FRAMES   20     // the longest the console's screen stays off to catch up
 #define MIRROR_REFRESH_BYTES 512    // video RAM sent again a frame at most: all 16K in 32 frames
-#define MIRROR_START_T       480    // where the frame kernel starts a list (660 with CONTROLLER2)
+#define MIRROR_START_T       480    // where the frame kernel starts a list (660 with CONTROLLER2, 830 with SPINNER)
 #define MIRROR_TURN_CALM     60     // sprite turns wait this many lists after the program last changed its table's order
 
 typedef struct {
@@ -77,7 +77,7 @@ typedef struct {
     uint8_t reg_wait[8];        // frames a base register has waited for its table
     uint16_t refresh;           // where the next slice sent again starts
     uint8_t refresh_reg;        // the register sent again next
-    uint16_t start_t;           // where a list starts, in Z80 cycles: MIRROR_START_T, or 660 with CONTROLLER2
+    uint16_t start_t;           // where a list starts, in Z80 cycles: MIRROR_START_T, or 660 with CONTROLLER2 (830 with SPINNER)
     bool sprite_turns;          // more than 4 sprites on a line take turns (above); off after mirror_reset
     // the sprites taking turns
     uint8_t sat[128];           // the sprite table as the last list sent it, when sat_on
@@ -101,7 +101,8 @@ typedef struct {
 } mirror_t;
 
 // the console as the frame kernel leaves it after its start. A plugin built
-// with parrotcart_frames(... CONTROLLER2) then sets m->start_t = 660.
+// with parrotcart_frames(... CONTROLLER2) then sets m->start_t = 660 (830
+// with SPINNER, whose lists keep time for the spinner too: cvframes.h).
 void mirror_reset(mirror_t *m);
 
 // The list for the console's next frame: the sound bytes (npsg of them, 0

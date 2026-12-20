@@ -9,7 +9,8 @@
 //           select stay as they are through a frame. Each frame the kernel reads
 //           $FFC0+joystick, $FFD0+fires and $FFE0+keypad (the controller, in
 //           the address; with cvframes_controller2(), controller 2's at
-//           $FF80, $FF90 and $FFA0 too), then $FFF0+seq, which makes the
+//           $FF80, $FF90 and $FFA0 too, and with cvframes_spinner() the
+//           spinner's count at $FFB0), then $FFF0+seq, which makes the
 //           newest list the plugin published the one at $9000. With nothing
 //           new, the last list runs again: a list must leave the console as
 //           it found it if it runs twice (nescv's and gbcv's do: VRAM
@@ -91,6 +92,35 @@ void cvf_input2(uint8_t *joy, uint8_t *fire, uint8_t *key);
 void cvf_input2(uint8_t *joy, uint8_t *fire, uint8_t *key)
     __attribute__((error("cvf_input2() needs CONTROLLER2: parrotcart_frames(TARGET CONTROLLER2) in CMakeLists.txt")));
 #endif
+
+// A spinner on port 1, only with cvframes_spinner() (parrotcart_frames(TARGET
+// SPINNER), which has CONTROLLER2 too): the Super Action Controller's wheel,
+// the Driving Module's steering wheel, or the Roller Controller's X. The
+// kernel counts its steps as the BIOS's spinner routine does, on the
+// controllers' INT, and reports the count once a frame; this is the steps
+// turned since the plugin started, + the way the BIOS counts up. The
+// report follows the count by at most 7 steps a frame, the rest coming in
+// the frames after (from 32 behind the kernel drops 16 a frame, so a
+// spinner turned faster than 420 steps a second loses steps, but never
+// reads as turning back); core 0 keeps the total from it every 4 ms (a
+// repeating timer) and in cvf_task(). Without SPINNER a call is a build
+// error.
+#if defined(CVF_SPINNER) || !defined(__GNUC__) || defined(__clang__)
+int32_t cvf_spinner(void);
+#else
+int32_t cvf_spinner(void)
+    __attribute__((error("cvf_spinner() needs SPINNER: parrotcart_frames(TARGET SPINNER) in CMakeLists.txt")));
+#endif
+// what SPINNER costs, in Z80 cycles (gbkernel.asm's header): the frame's
+// start (CONTROLLER2's is 660), between lists back to back (533), and each
+// step the spinner turns, wherever it lands; and the steps a list keeps time
+// for, in its vertical blank part and in its frame (MAME's fastest spinner:
+// a step each 3 ms)
+#define CVF_SPIN_START_T      830
+#define CVF_SPIN_NOWAIT_T     703
+#define CVF_SPIN_STEP_T       151
+#define CVF_SPIN_VBLANK_STEPS 2
+#define CVF_SPIN_FRAME_STEPS  6
 
 // a list for the console's next frame, copied into the bank it isn't
 // running; false (and nothing copied) while the last one published hasn't

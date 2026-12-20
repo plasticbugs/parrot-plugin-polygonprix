@@ -10,6 +10,8 @@
 //
 //   PADS      up to two game pads (gamepad.h): the Switch Pro Controller and
 //             pads that act as one, plain HID pads, and Xbox pads (cvpad.c)
+//   ANALOG    with PADS: the triggers' travel too, 0-255, in gamepad_t's lt
+//             and rt (gamepad.h's CVPAD_ANALOG), and a wheel's pedals
 //   KEYBOARD  USB keyboards: each key pressed and let go, with its character
 //   MOUSE     USB mice: movement, buttons and the wheel
 //   MIDI_IN   a USB MIDI keyboard or other MIDI device (PSG Synth's driver)
@@ -80,6 +82,9 @@ extern "C" {
 #endif
 #ifndef CVUSB_MIDI_TIMED
 #define CVUSB_MIDI_TIMED 0
+#endif
+#ifndef CVUSB_ANALOG
+#define CVUSB_ANALOG 0
 #endif
 #define CVUSB_HOST_FEATURES (CVUSB_PADS || CVUSB_KEYBOARD || CVUSB_MOUSE || CVUSB_MIDI_IN)
 #define CVUSB_MIDI          (CVUSB_MIDI_IN || CVUSB_MIDI_OUT)
@@ -158,7 +163,8 @@ uint32_t cvusb_task_max_us(void);
 // -2048..2047 with y up. False while there's none in slot n, or it hasn't
 // sent its state yet (a Switch pad takes a moment to start). A button
 // pressed and let go between two calls still shows in the second: ask once
-// a frame.
+// a frame. With ANALOG, p->lt and p->rt are the triggers, 0-255; a pad
+// whose triggers are buttons gives 0 or 255 (p->analog 0).
 bool cvusb_pad(int n, gamepad_t *p) CVUSB_IF_PADS;
 
 // What is in slot n, for a screen: "SWITCH PRO", "HID PAD", "XBOX 360",

@@ -20,7 +20,8 @@
 --     than as fast as the kernel takes lists
 --   the frame kernel ('F' records)   a list at $9000 ($C000 in older kernels), a new one for each
 --     read of $FFF0 | seq (one a TV frame); the controllers' reports
---     ($FFC0-$FFEF, and controller 2's at $FF80-$FFAF with CONTROLLER2)
+--     ($FFC0-$FFEF, and controller 2's at $FF80-$FFAF with CONTROLLER2, and the
+--     spinner's at $FFB0 with SPINNER)
 --     are read and let go. Each list is checked for how the next one
 --     started: straight after it, or after the kernel waited for the next
 --     vertical blank. A list meant to run back to back (flag 1 in its

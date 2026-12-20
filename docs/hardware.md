@@ -95,6 +95,37 @@ On the console side, you have:
 - The TV timing, which is 60 frames a second (NTSC), with 262 lines of
   228 Z80 cycles each.
 
+### Spinners
+
+- A spinner on port 1. The Super Action Controller's wheel, the Driving
+  Module's steering wheel and the Roller Controller's left and right are
+  all one. The frame kernel counts it when the plugin is built with
+  `parrotcart_frames(mygame SPINNER)`, and `cvf_spinner()` gives the
+  steps turned since the start. `SPINNER` reads controller 2 as well.
+  The Roller Controller's up and down is port 2's spinner, which no
+  kernel counts. The screen kernel doesn't count a spinner.
+- The Driving Module's pedal is controller 1's left fire button. The
+  module takes controller 1's place, so the player uses controller 2 for
+  the keypad and the gears (`cvf_input2()`).
+- The Super Action Controller's yellow and orange buttons are the left
+  and right fire buttons. Its purple and blue buttons come on the
+  keypad's lines, as codes no key has, and `cvin_sac_button()`
+  (`cvinput.h`) names them.
+
+`SPINNER` costs 170 more Z80 cycles than `CONTROLLER2` at the start of
+every frame, so 830 in all. Each step the spinner turns interrupts the
+Z80 for 151 cycles, wherever it lands in a list. MAME's fastest spinner
+turns a step every 3 ms, so a list should leave 302 cycles of its
+vertical blank and 906 of its frame for the steps
+(`CVF_SPIN_VBLANK_STEPS` and `CVF_SPIN_FRAME_STEPS` in `cvframes.h`).
+`test/run.sh` and the simulator hold a `SPINNER` plugin's lists to that.
+The kernel reports up to 7 steps a frame and catches up in the frames
+after.
+The costs are in the header of `gbkernel.asm`, and `test/spinner` is a
+plugin that shows it all. MAME emulates the three controllers, and
+`tools/mame-spinner.sh` checks the kernel on each. None of them has been
+tried on a console yet.
+
 ## USB
 
 - As a host, the cart reads up to two game pads, keyboards, mice and MIDI

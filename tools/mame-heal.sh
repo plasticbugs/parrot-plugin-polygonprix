@@ -42,8 +42,11 @@ while p + 9 <= len(d): p += 9 + (d[p + 3] | d[p + 4] << 8); k += 1
 print(k)' "$lists")
 hit=${3:-$((n - 600))}
 [ "$hit" -gt 400 ] || { echo "mame-heal: $n lists: too few for a hit 600 before the end (run the models longer)" >&2; exit 1; }
-define=
-[ "$(head -c 2 "$lists" | tail -c 1 | od -An -tu1 | tr -d ' ')" = 1 ] && define=-DCONTROLLER2
+case $(head -c 2 "$lists" | tail -c 1 | od -An -tu1 | tr -d ' ') in   # (1 CONTROLLER2, 3 SPINNER: mame-replay.sh)
+    1) define=-DCONTROLLER2 ;;
+    3) define=-DSPINNER ;;
+    *) define= ;;
+esac
 (cd "$out/kernel" && sjasmplus --nologo $define "$kit/sdk/gbcv/kernel/gbkernel.asm" >/dev/null 2>&1)
 secs=$((n / 60 + 60))
 

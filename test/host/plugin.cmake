@@ -10,8 +10,11 @@
 #       FEATURES_VAR  the USB features cvcart_features() turns on, as a list
 #                     of CVUSB_<FEATURE>=1 (PADS KEYBOARD MOUSE MIDI_IN
 #                     MIDI_OUT MIDI_TIMED; PSRAM and CARD need no switch), and
+#                     CVPAD_ANALOG=1 and CVUSB_ANALOG=1 for its ANALOG,
 #                     CVF_CTRL2=1 if parrotcart_frames() has CONTROLLER2
-#                     (or there's a cvframes_controller2()), and
+#                     (or there's a cvframes_controller2()), CVF_CTRL2=1
+#                     and CVF_SPINNER=1 if it has SPINNER (or there's a
+#                     cvframes_spinner()), and
 #                     CVF_BACK_TO_BACK=1 if it has BACK_TO_BACK, and
 #                     CVPLUGIN_NEED0="/PATH" ... for cvcart_plugin()'s NEEDS,
 #                     as cvplugin.cmake defines them, and the defines of
@@ -87,12 +90,18 @@ function(plugin_read dir features_var id_var name_var)
       if(NOT at EQUAL -1)
         list(APPEND features "CVUSB_${w}=1")
       endif()
+      if(w STREQUAL "ANALOG")                         # the pads' triggers (gamepad.h)
+        list(APPEND features "CVPAD_ANALOG=1" "CVUSB_ANALOG=1")
+      endif()
     endforeach()
     list(REMOVE_DUPLICATES features)
   endif()
 
-  # parrotcart_frames(TARGET CONTROLLER2): controller 2, for the frame kernel's model
-  if(text MATCHES "parrotcart_frames[ \t]*\\([^)]*CONTROLLER2" OR text MATCHES "cvframes_controller2[ \t]*\\(")
+  # parrotcart_frames(TARGET CONTROLLER2): controller 2, for the frame kernel's model;
+  # SPINNER: that, and port 1's spinner
+  if(text MATCHES "parrotcart_frames[ \t]*\\([^)]*SPINNER" OR text MATCHES "cvframes_spinner[ \t]*\\(")
+    list(APPEND features "CVF_CTRL2=1" "CVF_SPINNER=1")
+  elseif(text MATCHES "parrotcart_frames[ \t]*\\([^)]*CONTROLLER2" OR text MATCHES "cvframes_controller2[ \t]*\\(")
     list(APPEND features "CVF_CTRL2=1")
   endif()
   # parrotcart_frames(TARGET BACK_TO_BACK): lists that run back to back, for the model's checks

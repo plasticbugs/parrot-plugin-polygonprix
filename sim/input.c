@@ -7,13 +7,20 @@
 //   the console's controller 1   the keyboard (arrows or WASD, Z and X,
 //                                the number keys, - and =), and the first
 //                                game pad (d-pad or left stick, face
-//                                buttons, Back and Start as * and #)
+//                                buttons, Back and Start as * and #);
+//                                [ and ] a Super Action Controller's
+//                                purple and blue buttons
 //   the console's controller 2   the keyboard (I J K L, N and M, and the
 //                                number keys, - and = with Shift), and
 //                                the second game pad, the same way
+//   port 1's spinner (SPINNER)   , and . held (3 steps a frame), the
+//                                mouse's wheel (4 steps a notch) and the
+//                                mouse moved left and right over the
+//                                window (a step each 4 points)
 //   USB pads 1 and 2 (PADS)      the first two game pads, each in the slot
 //                                it took when it came, as cvpad.c's slots;
-//                                all their buttons, both sticks, and what
+//                                all their buttons, both sticks, the
+//                                triggers' travel (ANALOG), and what
 //                                they are (a Switch Pro Controller, or a
 //                                plain HID pad). Pad 1 is also the keyboard,
 //                                in its "USB pad" role
@@ -149,6 +156,8 @@ static int keypad_key(SDL_Scancode s) {
     if (s >= SDL_SCANCODE_KP_1 && s <= SDL_SCANCODE_KP_9) return (int)(s - SDL_SCANCODE_KP_1) + 1;
     if (s == SDL_SCANCODE_MINUS || s == SDL_SCANCODE_KP_MULTIPLY) return WIRED_STAR;
     if (s == SDL_SCANCODE_EQUALS) return WIRED_HASH;
+    if (s == SDL_SCANCODE_LEFTBRACKET) return 12;       // a Super Action Controller's purple and blue
+    if (s == SDL_SCANCODE_RIGHTBRACKET) return 13;      // buttons (host.c's key=purple, key=blue)
     return -1;
 }
 
@@ -189,6 +198,13 @@ static void read_pad(SDL_Gamepad *p, gamepad_t *g) {
     g->raw[1] = (uint16_t)(g->ly + 2048);
     g->raw[2] = (uint16_t)(g->rx + 2048);
     g->raw[3] = (uint16_t)(g->ry + 2048);
+#if CVPAD_ANALOG
+    // the triggers' travel (SDL's 0..32767), as an Xbox pad or a DualShock 4
+    // sends it; a Switch Pro Controller's are buttons on the cart (cvpad.c)
+    g->lt = (uint8_t)(SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) * 255 / 32767);
+    g->rt = (uint8_t)(SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) * 255 / 32767);
+    g->analog = strcmp(kind_of(p), "SWITCH PRO") != 0;
+#endif
 }
 
 // the keyboard as a USB pad (the "USB pad" role)
@@ -240,6 +256,8 @@ void sim_input_poll(sim_keys_t *k) {
     SDL_Event e;
     static float mfx, mfy, mfw;             // the mouse's fractions of a count
     int dx = 0, dy = 0, dw = 0;
+    static float sfx;                       // the spinner's: points of the mouse's movement left over
+    int spin = 0;                           // ...and its steps this frame
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_EVENT_QUIT:
@@ -259,9 +277,11 @@ void sim_input_poll(sim_keys_t *k) {
         case SDL_EVENT_MOUSE_MOTION:
             dx += whole(&mfx, e.motion.xrel);
             dy += whole(&mfy, e.motion.yrel);
+            if (role == ROLE_CONSOLE) spin += whole(&sfx, e.motion.xrel / 4);
             break;
         case SDL_EVENT_MOUSE_WHEEL:             // + away from you, as a USB mouse's wheel
             dw += whole(&mfw, e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y);
+            if (role == ROLE_CONSOLE) spin += 4 * (int)(e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y);
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP: {        // USB's bits: 1 left, 2 right, 4 middle
@@ -315,6 +335,9 @@ void sim_input_poll(sim_keys_t *k) {
                 if (ks[s] && keypad_key((SDL_Scancode)s) >= 0) *last = keypad_key((SDL_Scancode)s);
         key = last_key;
         key2 = last_key2;
+        if (ks[SDL_SCANCODE_PERIOD]) spin += 3;     // the spinner: . up, , down
+        if (ks[SDL_SCANCODE_COMMA]) spin -= 3;
+        if (spin) model_spin(spin);
     }
     gamepad_t usb[SLOTS];
     int console_pads = 0;
@@ -368,6 +391,7 @@ void sim_input_poll(sim_keys_t *k) {
 //   simunplug=N                       the Nth plugged in, unplugged
 //   simbuttons=N:south+l              pad N's buttons held (host.c's pad= names)
 //   simsticks=N:LX,LY,RX,RY           pad N's sticks, as SDL has them (-32768..32767, y down)
+//   simtriggers=N:L,R                 pad N's triggers, as SDL has them (0..32767)
 static SDL_JoystickID made[8];
 static SDL_Joystick *made_js[8];
 static int n_made;
@@ -492,6 +516,16 @@ bool sim_input_script(const char *what, const char *v) {
         if (!js || sscanf(rest, "%d,%d,%d,%d", &a[0], &a[1], &a[2], &a[3]) != 4) return false;
         static const int axes[4] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY};
         for (int i = 0; i < 4; i++) SDL_SetJoystickVirtualAxis(js, axes[i], (Sint16)(a[i] < -32768 ? -32768 : a[i] > 32767 ? 32767 : a[i]));
+    } else if (!strcmp(what, "triggers")) {
+        const char *rest;
+        SDL_Joystick *js = made_pad(v, &rest);
+        int a[2];
+        if (!js || sscanf(rest, "%d,%d", &a[0], &a[1]) != 2) return false;
+        static const int axes[2] = {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER};
+        for (int i = 0; i < 2; i++) {   // (SDL maps a trigger's whole axis, -32768..32767, to 0..32767)
+            const int t = a[i] < 0 ? 0 : a[i] > 32767 ? 32767 : a[i];
+            SDL_SetJoystickVirtualAxis(js, axes[i], (Sint16)(t * 2 - 32768 + (t == 32767)));
+        }
     } else {
         return false;
     }

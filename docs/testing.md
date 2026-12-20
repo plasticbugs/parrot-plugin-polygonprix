@@ -56,7 +56,10 @@ has to match the model's pixel for pixel, and for the frame kernel, no
 list can make a frame start late. For the frame kernel's controller
 reports, `tools/mame-controllers.sh` presses every switch of both MAME
 controllers and checks what the kernel tells the cart, with
-`CONTROLLER2` and without it.
+`CONTROLLER2` and without it. For `SPINNER`, `tools/mame-spinner.sh`
+plugs MAME's Super Action Controller, Driving Module and Roller
+Controller into port 1 in turn, turns each both ways, and checks that
+every step reaches the cart's count (`test/spinner` runs both).
 
 That step needs `mame`, `sjasmplus` and the ColecoVision BIOS. MAME
 calls the BIOS `coleco.zip`, and the kit doesn't include it, so bring
@@ -117,6 +120,13 @@ for the keys that need it. Write a space as `\s`, Return as `\r`, Tab as
 slows the keys that come after it, for a machine that drops keys typed
 too fast. Words after a `type=` still happen at their times while it
 types, and a second `type=` before the first is done stops the run.
+
+For a plugin built with `SPINNER`, `spin=12` turns port 1's spinner 12
+steps, and `spin=-12` turns it back. The kernel's report follows at up to
+7 steps a frame, as on the console. `key=purple` and `key=blue` hold a
+Super Action Controller's purple and blue buttons. `ltrig=` and `rtrig=`
+pull a USB pad's triggers, 0 to 255, for a plugin with `ANALOG`
+(`docs/features.md`).
 
 A plugin with sources outside `src/`, such as a vendored emulator, gives
 `test/host/build.sh` the simulator's options: `--src PATTERN` for more of
@@ -353,7 +363,7 @@ plays the game's sound for a while. Then listen on a TV, which MAME
 can't stand in for.
 
 It measures each second from 20 Hz to 15 kHz. A plugin that plays
-samples ([`examples/samples`](https://github.com/plasticbugs/parrot-plugin-template/tree/main/examples/samples)) has two things in its recording that aren't
+samples (`examples/samples`) has two things in its recording that aren't
 sound: the parked tones' carrier, which MAME folds down to a 16-18 kHz
 tone at about -40 dBFS, and the DAC's resting level drifting back at a
 few Hz after a loud sound. Unfiltered, both make silent seconds count as
@@ -552,6 +562,26 @@ zip and the clone's. Give the bench the decoded arrays instead. Have
 the plugin's Mac model write the board's ROM arrays to a file once
 they're decoded, `--load` that into the same arrays in the bench, and
 leave the ROM code out of the bench.
+
+### Polygons on the cart
+
+`lib/poly/bench.c` is the bench for a 3D picture: polygons filled with
+`lib/poly`, then for case 5 encoded and sent by `lib/g2buf`. Build it
+once a case:
+
+```sh
+tools/armcount/build.sh /tmp/poly5.elf lib/poly/bench.c lib/poly/poly.c lib/g2buf/g2buf.c -- -O2 -DCASE=5
+~/armcount-venv/bin/python3 tools/armcount/armcount.py /tmp/poly5.elf --lists 120 --profile \
+    --print faces --print spans --print enc_bytes --print lists_out
+```
+
+Case 1 is 200 small quads a list, 2 is 60 medium ones, 3 is 8 that
+cover the screen, 4 a racing scene of 167 polygons and 5 that scene
+through the encoder. The totals divide by `--lists`: `enc_bytes` over
+120 is the VRAM bytes a picture, and `lists_out` over 120 the lists a
+picture took to reach the TV. `lib/poly/README.md` has the numbers. To
+bench your own scene, copy `bench.c`, put your drawing in `scene()` and
+build it with your files.
 
 ### What a bench has to do itself
 

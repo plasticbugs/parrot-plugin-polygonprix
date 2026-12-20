@@ -30,15 +30,24 @@
 #define ARC_REG_T        114            // a VDP register, in the blank part
 #define ARC_END_VB_T     54             // the blank part's end
 #define ARC_END_T        52             // the list's end
-#ifdef CVF_CTRL2                        // (parrotcart_frames(... CONTROLLER2))
+#if defined(CVF_SPINNER)                // (parrotcart_frames(... SPINNER): CONTROLLER2's and a spinner's)
+#define ARC_START_T      830
+#define ARC_KERNEL_T     792            // 687 and the NMI's 105
+#define ARC_SPIN_VB_T    302            // time kept for 2 spinner steps in the blank, 6 in the frame (cvframes.h)
+#define ARC_SPIN_T       906
+#elif defined(CVF_CTRL2)                // (parrotcart_frames(... CONTROLLER2))
 #define ARC_START_T      660            // from the NMI to the first command
 #define ARC_KERNEL_T     638            // MAME: from a list's end to the next's first command, back to back, with the NMI
 #else
 #define ARC_START_T      480
 #define ARC_KERNEL_T     459            // 354 and the NMI's 105
 #endif
-#define ARC_VB_LIMIT     (ARC_VBLANK_T - 600)   // a plain list's blank part ends by this
-#define ARC_LIST_LIMIT   (ARC_FRAME_T - 1200)   // and the list by this (the models' limits)
+#ifndef ARC_SPIN_T
+#define ARC_SPIN_VB_T    0
+#define ARC_SPIN_T       0
+#endif
+#define ARC_VB_LIMIT     (ARC_VBLANK_T - 600 - ARC_SPIN_VB_T)   // a plain list's blank part ends by this
+#define ARC_LIST_LIMIT   (ARC_FRAME_T - 1200 - ARC_SPIN_T)      // and the list by this (the models' limits)
 #define ARC_CONSOLE_HZ   3579545u       // the console's Z80
 
 // ---- lists with samples, back to back ------------------------------------------------

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Parrot Cart contributors
+//
 // poly.c -- see poly.h.
 #include "poly.h"
 
@@ -97,8 +100,10 @@ static inline void edge_set(edge_t *e, const poly_v *a, const poly_v *b, int r) 
     const uint32_t recip = 0xFFFFFFFFu / (uint32_t)dy;
     const int64_t dx = ((int64_t)(b->x - a->x) * recip) >> 16;
     const int64_t off = (int64_t)r * POLY_SUB + POLY_SUB / 2 - a->y;     // from a to the row's centre
-    e->x = a->x * 4096 + (int32_t)((off * dx) >> 4);
-    // an edge less than a pixel high covers a row at most: its step can't overflow then
+    // an edge less than a pixel high covers a row at most, so a start or a
+    // step past the guard band (an almost level edge) can be cut short
+    const int64_t x = (int64_t)a->x * 4096 + ((off * dx) >> 4);
+    e->x = (int32_t)(x > (1 << 30) ? (1 << 30) : x < -(1 << 30) ? -(1 << 30) : x);
     e->dx = (int32_t)(dx > (1 << 30) ? (1 << 30) : dx < -(1 << 30) ? -(1 << 30) : dx);
 }
 

@@ -61,6 +61,7 @@ void model_run(void);                   // the plugin's main(); doesn't return
 void model_picture(uint8_t pic[SIM_H][SIM_W]);   // the TV now (vdp_rgb's colours)
 void model_console(uint8_t held, int key);       // controller 1: WIRED_* bits, key -1 or 0-11
 void model_console2(uint8_t held, int key);      // controller 2, the same way (cvf_input2())
+void model_spin(int steps);                      // port 1's spinner turned (cvf_spinner(), SPINNER)
 void model_usb_pad(int n, bool in, const gamepad_t *p, const char *kind);  // USB pad n (0, 1), and what the cart calls it
 void model_usb_key(uint8_t usage, bool down);    // a USB keyboard's key (HID usage; E0-E7 the modifiers)
 void model_usb_keys_up(void);                    // every key it holds, let go

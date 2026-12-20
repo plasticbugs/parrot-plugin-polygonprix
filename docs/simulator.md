@@ -161,9 +161,14 @@ build-sim/myplugin/parrotsim --card ~/sdcard
 | I J K L | controller 2's stick (up, left, down, right) |
 | N, M | its left and right fire buttons |
 | Shift with 0 to 9, `-`, `=` | its keypad |
+| `[`, `]` | a Super Action Controller's purple and blue buttons, on controller 1 |
+| `,` and `.` held | port 1's spinner, 3 steps a frame either way |
 
 Controller 2 only reaches a plugin built with `parrotcart_frames(mygame
-CONTROLLER2)` (`cvf_input2()`).
+CONTROLLER2)` (`cvf_input2()`). The spinner only reaches a plugin built
+with `SPINNER` (`cvf_spinner()`). The mouse turns it too while the
+keyboard is the controller: a step for each 4 points it moves left or
+right over the window, and 4 steps for each notch of its wheel.
 
 Any game pad works too, the way the cart's menu and `cvinput.h` take a
 USB pad. Its d-pad or left stick is the controller's stick, its bottom
@@ -228,7 +233,9 @@ them with a plugin that has `MIDI_OUT`, start the simulator with
 `--usb host`. F2 reminds you of this in the terminal.
 
 **Game pads** (`PADS`). The first two game pads are the plugin's USB pads
-1 and 2, with all their buttons and both sticks. `cvusb_pad_kind()`
+1 and 2, with all their buttons and both sticks. With `ANALOG`, the
+triggers' travel comes through as `lt` and `rt`, except on a Switch Pro
+Controller, whose triggers are buttons. `cvusb_pad_kind()`
 reports a Switch Pro Controller as `SWITCH PRO`, an Xbox 360 pad as
 `XBOX 360`, an Xbox One or Series pad as `XBOX ONE`, and any other pad as
 `HID PAD`. As on the cart, a pad keeps its number until you unplug it. If
@@ -402,6 +409,7 @@ same way input from the window does. They only work in the simulator:
 | `simpad=switch`, `hid`, `xbox360` or `xboxone` | plugs in a game pad: a Switch Pro Controller, another pad, or an Xbox 360 or One pad |
 | `simbuttons=N:south+l` | holds these buttons on the Nth pad plugged in (with the names `pad=` uses). `simbuttons=N:` releases them all |
 | `simsticks=N:LX,LY,RX,RY` | sets the Nth pad's sticks as the computer reads them, from -32768 to 32767, with y down |
+| `simtriggers=N:L,R` | pulls the Nth pad's triggers, from 0 to 32767 |
 | `simunplug=N` | unplugs the Nth pad plugged in |
 
 While a `simpad=` pad is plugged in, it's the console's controller, just

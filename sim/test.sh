@@ -15,8 +15,8 @@
 #   sim/test.sh sound sd-card   just those
 #
 # The names: hello screen sound usb-gamepad usb-keyboard-mouse usb-midi-out
-# sd-card open-file frames samples two-controllers psram lua clash-ok vdp
-# usb midi-timed font timers leave vendor. Pictures and logs: build-sim/test/.
+# sd-card open-file frames samples two-controllers spinner psram lua clash-ok
+# vdp usb midi-timed font timers leave vendor. Pictures and logs: build-sim/test/.
 set -e
 # (on Windows, in Git Bash or MSYS2: C:/... paths throughout, and the shell
 # told not to turn the card's "/NOTES/..." into a path on this computer)

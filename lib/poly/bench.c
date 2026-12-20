@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Parrot Cart contributors
+//
 // lib/poly/bench.c -- what filling polygons and encoding the picture cost
 // the cart, for tools/armcount (lib/poly/README.md has the commands and the
 // numbers). Build with -DCASE=n:
@@ -11,7 +13,7 @@
 //   5  the same scene, then g2buf_picture() (the encode) and g2buf's
 //      lists until the picture is shown; --profile splits the time
 //
-// --print faces, pixels, spans (per list: divide by --lists) and, for 5,
+// --print faces and --print spans (totals: divide by --lists) and, for 5,
 // enc_bytes (VRAM bytes the pictures needed) and lists_out.
 #include <stdint.h>
 #include <string.h>
@@ -88,14 +90,11 @@ static void bench_list(void) {
     default: scene(); break;
     }
     faces += c.faces;
-
     spans += c.spans;
 #if CASE >= 5
     g2buf_picture(&g, pix[k], pix[k ^ 1]);
     enc_bytes += g.now.bytes;
     enc_cells += g.now.cells_drawn;
-#endif
-#if CASE >= 5
     while (!g2buf_idle(&g)) {
         size_t len = 0;
         uint32_t cost = G2_START_T;

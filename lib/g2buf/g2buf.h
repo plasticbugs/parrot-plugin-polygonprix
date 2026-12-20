@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Parrot Cart contributors
+//
 // g2buf.h -- a whole picture drawn on the cart, shown on the console in
 // Graphics II without tearing, for a frame plugin (cvframes.h). The plugin
 // draws each picture into a 256x192 canvas, a colour a byte (lib/poly);
@@ -18,8 +21,12 @@
 // edge that moves costs its pattern bytes, as in a plain bitmap. Each 8x1
 // run of a cell gets two colours, the ones it has; with three or more, the
 // two most common, the rest drawn as the nearer of them. When a third runs
-// out of slots, a cell is drawn in its most common colour (counted in
-// g2buf_stats.overflow).
+// out of slots, a cell gets the nearest look it can without one (counted
+// in g2buf_stats.overflow): as it was in the last picture, a neighbour's
+// slot, or its most common colour. The rows get their slots in the order
+// g2buf_order() gives (top to bottom unless it's called), so a plugin puts
+// what matters most first: its score line, then the near parts of a 3D
+// picture before the far ones at the horizon.
 //
 //   static g2buf_t g2;
 //   static uint8_t canvas[2][POLY_W * POLY_H];      // this picture and the last
@@ -27,12 +34,13 @@
 //   each TV frame, when making the next list:
 //     if (g2buf_idle(&g2)) { draw canvas[k]; g2buf_picture(&g2, canvas[k], canvas[k ^ 1]); k ^= 1; }
 //     cost = G2_START_T;  len = 0;
-//     g2buf_vblank(&g2, list, &len, &cost, G2_BLANK_LIMIT);  // writes at 23 T, and the switch when they're done
+//     g2buf_vblank(&g2, list, &len, &cost, G2_BLANK_LIMIT - G2_END_T);  // writes at 23 T, then the switch
 //     list[len++] = 0;  cost += G2_END_T;
 //     ... PSG bytes (2, n, ...) ...
-//     g2buf_active(&g2, list, &len, &cost, G2_LIST_LIMIT);   // writes at 31 T
+//     g2buf_active(&g2, list, &len, &cost, G2_LIST_LIMIT - G2_END_T);  // writes at 31 T
 //     list[len++] = 0;
 //     offer it with cvf_publish() until it's taken (never drop one: g2buf counts on every list)
+//   (the limits less G2_END_T: the end byte each part needs)
 //
 // A picture is on the TV from the frame whose list switched to it
 // (g2buf_vblank() returns true then). Every list is safe to run twice, as
@@ -87,6 +95,8 @@ typedef struct {
     int front;                               // the table on the TV: 0 ($1800) or 1 ($1C00)
     int state;                               // G2_IDLE, G2_WRITE or G2_FLIP
     uint8_t dist[16][16];                    // how far apart two colours look
+    uint8_t order[24];                       // the rows of cells in the order they get slots
+    bool hold;                               // the plugin's: a picture that's written waits for its switch
     g2buf_stats last, now;                   // the last picture shown, and the one being written
 } g2buf_t;
 
@@ -101,10 +111,18 @@ void g2buf_picture(g2buf_t *g, const uint8_t *canvas, const uint8_t *prev);
 // The list's vertical-blank part: the switch if it's due, then writes at
 // 23 T until *cost would pass limit (or the list's 4K), then the switch if
 // they're all done. True when this list switches the TV to the picture.
+// While g->hold is set, a picture whose writes are done waits for its
+// switch: a plugin that wants its pictures a steady time apart (say every
+// other frame, each shown two frames after it was drawn) holds it until
+// then, so one that was quick to write doesn't come early and leave the
+// next one to look late.
 bool g2buf_vblank(g2buf_t *g, uint8_t *list, size_t *len, uint32_t *cost, uint32_t limit);
 // The active-display part: writes at 31 T. The switch comes at the next
 // list's start when they're done.
 void g2buf_active(g2buf_t *g, uint8_t *list, size_t *len, uint32_t *cost, uint32_t limit);
+
+// the order the 24 rows of cells get their slots in (each row once)
+void g2buf_order(g2buf_t *g, const uint8_t rows[24]);
 
 // the bytes still to write for the picture being sent
 uint32_t g2buf_pending(const g2buf_t *g);

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Parrot Cart contributors
+//
 // poly.h -- flat polygons filled into a canvas of colours, a byte a pixel,
 // for a picture drawn in painter's order (the far things first) and shown
 // on the console with lib/g2buf.
@@ -11,9 +14,9 @@
 //
 // A polygon must be convex. Its corners are in 1/16 of a pixel (POLY_SUB),
 // so a slow edge still moves smoothly, and may be far off the screen: past
-// a guard band of 4,096 pixels the polygon is cut to it first, so the
-// sums stay in 32 bits. A pixel is filled when its centre is inside, and
-// the left and top edges are in, the right and bottom ones out, so two
+// a guard band of 8,192 pixels the polygon is cut to it first, so the
+// sums stay in 32 bits. A pixel is filled when its centre is inside (to 1/256
+// pixel), and the left and top edges are in, the right and bottom ones out, so two
 // polygons that share an edge fill each pixel once.
 //
 // poly_area2() is twice the signed area, > 0 for a polygon that goes

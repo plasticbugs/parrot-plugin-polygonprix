@@ -18,7 +18,7 @@ picture, so it comes out as the machine would show it, sprites and all.
 
 ```cmake
 target_sources(mygame PRIVATE ${PARROTCART_DIR}/lib/tms9918/tms.c ${PARROTCART_DIR}/lib/tms9918/mirror.c)
-parrotcart_frames(mygame)        # or parrotcart_frames(mygame CONTROLLER2): then m.start_t = 660
+parrotcart_frames(mygame)        # or parrotcart_frames(mygame CONTROLLER2): then m.start_t = 660 (830 with SPINNER)
 ```
 
 ```c

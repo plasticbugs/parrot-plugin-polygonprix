@@ -43,14 +43,19 @@
 // PC_SCRIPT is "MS:WHAT=VALUE ..." in time order, the words apart by spaces
 // or new lines (so a script file can be given as it is: "$(cat FILE)"):
 //   joy=up+fire        the stick and fire buttons held (up down left right fire fire2); joy= lets go
-//   key=5              the keypad key held (0-9 * #); key= lets go
+//   key=5              the keypad key held (0-9 * #, or a Super Action Controller's purple
+//                      or blue button: key=purple); key= lets go
 //   joy2=... key2=...  the same for controller 2 (the frame kernel reads it with CONTROLLER2)
+//   spin=N             port 1's spinner turns N steps, -N the other way (the frame kernel
+//                      counts them with SPINNER, and reports at most 7 a frame: cvf_spinner())
 //   pad=south+left     a USB pad plugged in, holding these (up down left right south east west
 //                      north l r zl zr minus plus home capture ls rs); pad=off unplugs it
 //   lstick=X,Y rstick=X,Y   its sticks, -2048..2047
 //   padkind=hid        what it is: switch (a Switch Pro Controller, the default), hid,
 //                      xbox360, xbox360w, xboxone or xbox
-//   pad2=... lstick2=... rstick2=... pad2kind=...   the same for USB pad 2
+//   ltrig=N rtrig=N    its triggers' travel, 0-255 (a plugin with ANALOG: gamepad.h's lt
+//                      and rt); without them a pad's triggers are its zl and zr, 0 or 255
+//   pad2=... lstick2=... rstick2=... ltrig2=... rtrig2=... pad2kind=...   the same for USB pad 2
 //   keydown=04 keyup=04     a USB keyboard's key, by HID usage (hex); E0-E7 are the modifiers
 //   mods=02            the keyboard's modifiers held (hex, HID's bits: 02 left shift); mods=0 lets go
 //   type=RUN\r        text typed on a US keyboard, a key every typems (50 ms: down, then
@@ -85,7 +90,10 @@
 // A frame plugin built with parrotcart_frames(TARGET CONTROLLER2) is built
 // here with CVF_CTRL2 (plugin.cmake reads it): its kernel reads controller
 // 2 too, which puts each list 179 T later in its frame (660 for the start,
-// not 480), and lists.bin says so for tools/mame-replay.sh.
+// not 480), and lists.bin says so for tools/mame-replay.sh. With SPINNER
+// (CVF_SPINNER too) its kernel counts port 1's spinner as well: the start
+// is 830, and a list must leave time for the spinner's steps, 151 T each
+// (cvframes.h's CVF_SPIN_*): 2 in its blank part, 6 in its frame.
 //
 // A frame plugin whose lists run back to back, a sample clock for its sound
 // (parrotcart_frames(TARGET BACK_TO_BACK), or PC_BACK_TO_BACK=1), is built
@@ -304,6 +312,7 @@ static uint8_t joy_held;        // wired.h's WIRED_* order: up right down left f
 static int key_held = -1;
 static uint8_t joy2_held;       // controller 2's, the same way
 static int key2_held = -1;
+static int32_t spin_turned;     // spin=: the spinner's steps so far (the kernel's SPIN)
 static bool pad_in[CVUSB_PAD_MAX];      // USB pads 1 and 2
 static gamepad_t pad_state[CVUSB_PAD_MAX];
 static const char *pad_kind[CVUSB_PAD_MAX] = {"SWITCH PRO", "SWITCH PRO"};
@@ -341,7 +350,10 @@ static int keypad_key(const char *what, const char *v) {
     if (!v[1] && *v >= '0' && *v <= '9') return *v - '0';
     if (!strcmp(v, "*")) return 10;
     if (!strcmp(v, "#")) return 11;
-    fprintf(stderr, "PC_SCRIPT: %s=%s? A keypad key is 0 to 9, * or #, and %s= lets go\n", what, v, what);
+    if (!strcmp(v, "purple")) return 12;    // the Super Action Controller's (cvinput.h: CVIN_SAC_PURPLE)
+    if (!strcmp(v, "blue")) return 13;
+    fprintf(stderr, "PC_SCRIPT: %s=%s? A keypad key is 0 to 9, * or # (or purple or blue, a Super Action "
+                    "Controller's), and %s= lets go\n", what, v, what);
     exit(2);
 }
 
@@ -429,7 +441,19 @@ static void event(const char *what, const char *v) {
     else if (!strcmp(what, "key")) key_held = keypad_key(what, v);
     else if (!strcmp(what, "joy2")) joy2_held = (uint8_t)names(v, joy, 6);
     else if (!strcmp(what, "key2")) key2_held = keypad_key(what, v);
-    else if ((k = pad_of(what, "pad", "")) >= 0) {
+    else if (!strcmp(what, "spin")) spin_turned += (int32_t)strtol(v, NULL, 10);
+    else if ((k = pad_of(what, "ltrig", "")) >= 0 || (k = pad_of(what, "rtrig", "")) >= 0) {
+        a = atoi(v);
+        if (a < 0 || a > 255) {
+            fprintf(stderr, "PC_SCRIPT: %s=%s? A trigger is 0 (let go) to 255 (all the way)\n", what, v);
+            exit(2);
+        }
+#if CVPAD_ANALOG
+        if (what[0] == 'l') pad_state[k].lt = (uint8_t)a;
+        else pad_state[k].rt = (uint8_t)a;
+        pad_state[k].analog = 1;        // (the pad sends its triggers' travel)
+#endif
+    } else if ((k = pad_of(what, "pad", "")) >= 0) {
         pad_in[k] = strcmp(v, "off") != 0;
         if (pad_in[k]) pad_state[k].buttons = names(v, pad, 18);
         else memset(&pad_state[k], 0, sizeof pad_state[k]);
@@ -554,7 +578,7 @@ static uint32_t lists_sent, sounds_sent;
 // ('K' or 'F'), full (for 'F': 1 when the kernel reads controller 2), seq,
 // its length, the ms it was sent at (3 bytes), and flags (1: a frame list
 // meant to run back to back, which the next must follow without a wait)
-static void list_record(char kernel, bool full, uint8_t seq, const uint8_t *b, size_t n, uint8_t flags) {
+static void list_record(char kernel, uint8_t full, uint8_t seq, const uint8_t *b, size_t n, uint8_t flags) {
     const uint8_t h[9] = {(uint8_t)kernel, full, seq, (uint8_t)n, (uint8_t)(n >> 8),
                           (uint8_t)(now_us / 1000), (uint8_t)(now_us / 1000 >> 8), (uint8_t)(now_us / 1000 >> 16), flags};
     fwrite(h, 1, 9, listf);
@@ -586,7 +610,7 @@ static void k_frame(void) {
         k_done = k_list.seq;
         k_list.out = false;
     }
-    static const uint8_t lines[12] = {10, 13, 7, 12, 2, 3, 14, 5, 1, 11, 9, 6};   // wired.h's table, the other way
+    static const uint8_t lines[14] = {10, 13, 7, 12, 2, 3, 14, 5, 1, 11, 9, 6, 8, 4};   // wired.h's table, the other way (and purple, blue)
     k_rep_n = 0;
     k_rep[k_rep_n].kind = REPORT_KIND_JOY;
     k_rep[k_rep_n++].bits = (uint8_t)(~joy_held & 0x1F);
@@ -706,15 +730,25 @@ size_t cvs_update(cvs_t *s, cvs_draw_fn draw, void *ctx, uint8_t *list, size_t m
 // ---- the frame kernel (cvframes.h; gbkernel.asm) ---------------------------------
 #define VBLANK_T (70 * 228)
 #define FRAME_T  (262 * 228)
-#ifdef CVF_CTRL2
+#if defined(CVF_SPINNER)
+#define START_T  CVF_SPIN_START_T       // the list starts ~830 T after the NMI: 170 more than CONTROLLER2's, for the spinner
+#define NOWAIT_T 687                    // MAME: a list's end to the next one's first command, not waiting (533 + 154)
+#define SPIN_VB_T (CVF_SPIN_VBLANK_STEPS * CVF_SPIN_STEP_T)    // time kept for the spinner's steps: in the blank,
+#define SPIN_T    (CVF_SPIN_FRAME_STEPS * CVF_SPIN_STEP_T)     // and in the frame
+#elif defined(CVF_CTRL2)
 #define START_T  660                    // the list starts ~660 T after the NMI: 179 more, for controller 2
 #define NOWAIT_T 533                    // MAME: a list's end to the next one's first command, not waiting (354 + 179)
 #else
 #define START_T  480                    // the list starts ~480 T after the NMI
 #define NOWAIT_T 354                    // MAME: a list's end to the next one's first command, not waiting
 #endif
+#ifndef SPIN_T
+#define SPIN_VB_T 0
+#define SPIN_T    0
+#endif
 #define NMI_T    105                    // MAME: the kernel's NMI, the BIOS's jump to it included
-#define LIST_LIMIT (FRAME_T - 1200)     // a list that isn't back to back ends this early
+#define LIST_LIMIT (FRAME_T - 1200 - SPIN_T)    // a list that isn't back to back ends this early
+#define VB_LIMIT (VBLANK_T - 600 - SPIN_VB_T)   // and its blank part
 static uint8_t f_vram[0x4000], f_reg[8] = {0x02, 0xE0, 0x06, 0xFF, 0x03, 0x36, 0x07, 0x01};
 static struct { bool waiting; size_t n; uint8_t bytes[CVF_LIST_MAX]; } f_list;
 static uint32_t f_frames, f_taken, f_worst_vb, f_worst_all, f_psg_bytes;
@@ -825,7 +859,8 @@ static void f_run(const uint8_t *s, size_t n, uint32_t t0, bool real, bool in_bl
                  "so it isn't in the blank: too fast there. Put them in its second part", c.vb_vram);
         else fails++;
         told_vb = true;
-    } else if (c.vb > VBLANK_T - 600) fail("a list's vertical blank part takes %u T: the blank is %d", c.vb, VBLANK_T);
+    } else if (c.vb > VB_LIMIT) fail("a list's vertical blank part takes %u T: the blank is %d%s", c.vb, VBLANK_T,
+                                     SPIN_VB_T ? " (and SPINNER keeps time for 2 spinner steps in it)" : "");
     if (f_is_b2b(&c)) {
         const uint32_t period = NOWAIT_T + c.real + NMI_T;
         f_b2b_lists++;
@@ -840,7 +875,7 @@ static void f_run(const uint8_t *s, size_t n, uint32_t t0, bool real, bool in_bl
             told_short = true;
         }
     } else if (c.kit > LIST_LIMIT) {
-        fail("a list takes %u T: a frame is %d", c.kit, FRAME_T);
+        fail("a list takes %u T: a frame is %d%s", c.kit, FRAME_T, SPIN_T ? " (and SPINNER keeps time for 6 spinner steps in it)" : "");
         // A list past a frame makes the console go straight on to the next
         // one, as MAME's kernel does. A plugin that does it on purpose (the
         // samples' way) says so, and then the lists are checked as that.
@@ -875,9 +910,29 @@ static void f_take(uint32_t t0, bool in_blank, uint32_t *real) {
     *real = c.real;
 }
 
+#ifdef CVF_SPINNER
+// the spinner at a frame's start, as gbkernel.asm reports it: SPIN_REP
+// follows SPIN by at most 7, dropping 16 a frame from 32 behind (the nibble
+// stays), and the cart counts what the nibble moved (cvframes.c samples it
+// at least once a frame)
+static int32_t spin_rep, spin_cart;
+static void f_spin(void) {
+    int32_t behind = spin_turned - spin_rep, d;
+    if (behind >= 32) { spin_rep += 16; d = 7; }
+    else if (behind <= -32) { spin_rep -= 16; d = -7; }
+    else d = behind > 7 ? 7 : behind < -7 ? -7 : behind;
+    spin_rep += d;
+    spin_cart += d;
+}
+int32_t cvf_spinner(void) { polled("cvf_task()"); console_step(); return spin_cart; }
+#define F_START() (f_frames++, f_spin())
+#else
+#define F_START() f_frames++
+#endif
+
 static void f_frame(void) {
     if (!f_b2b) {
-        f_frames++;
+        F_START();
         if (f_list.waiting) {
             f_run(f_list.bytes, f_list.n, START_T, false, true);
             f_list.waiting = false;
@@ -891,7 +946,7 @@ static void f_frame(void) {
     if (waited) f_next = (int64_t)(nmi + START_T);
     bool in_blank = waited;
     while ((uint64_t)f_next < nmi + FRAME_T) {
-        f_frames++;                     // the kernel reads $FFF0+seq
+        F_START();                      // the kernel reads $FFF0+seq
         uint32_t real;
         f_take((uint32_t)((uint64_t)f_next - nmi), in_blank, &real);
         uint64_t end = (uint64_t)f_next + real, next_nmi = nmi + FRAME_T;
@@ -966,7 +1021,7 @@ void cvf_bus_counts(uint32_t *unsel, uint32_t *early, uint32_t *unhdr) { *unsel 
 
 // a controller as the frame kernel reports it (gbkernel.asm), low = pressed
 static void f_controller(uint8_t held, int key_down, uint8_t *joy, uint8_t *fire, uint8_t *key) {
-    static const uint8_t lines[12] = {10, 13, 7, 12, 2, 3, 14, 5, 1, 11, 9, 6};
+    static const uint8_t lines[14] = {10, 13, 7, 12, 2, 3, 14, 5, 1, 11, 9, 6, 8, 4};   // (purple, blue: cvinput.h's CVIN_SAC_*)
     *joy = (uint8_t)(~held & 15);
     *fire = (uint8_t)((held & 16 ? 0 : 1) | (held & 32 ? 0 : 2));
     *key = key_down < 0 ? 15 : lines[key_down];
@@ -985,7 +1040,9 @@ bool cvf_publish(const uint8_t *list, size_t n) {
     f_list.waiting = true;
     f_cost_t c;
     const uint8_t b2b = f_cost(list, n, &c, false) && f_is_b2b(&c);
-#ifdef CVF_CTRL2
+#if defined(CVF_SPINNER)
+    list_record('F', 3, 0, list, n, b2b);   // (3: the kernel reads controller 2 and the spinner, for tools/mame-replay.sh)
+#elif defined(CVF_CTRL2)
     list_record('F', 1, 0, list, n, b2b);   // (1: the kernel reads controller 2, for tools/mame-replay.sh)
 #else
     list_record('F', false, 0, list, n, b2b);
@@ -1099,6 +1156,12 @@ void cvpad_task(void) {}
 bool cvpad_get(int n, gamepad_t *p) {
     if (n < 0 || n >= CVUSB_PAD_MAX || !pad_in[n]) return false;
     *p = pad_state[n];
+#if CVPAD_ANALOG
+    if (!p->analog) {                   // triggers that are buttons: all or nothing (cvpad.c)
+        p->lt = p->buttons & GP_ZL ? 255 : 0;
+        p->rt = p->buttons & GP_ZR ? 255 : 0;
+    }
+#endif
     return true;
 }
 int cvpad_count(void) { return pad_in[0] + pad_in[1]; }

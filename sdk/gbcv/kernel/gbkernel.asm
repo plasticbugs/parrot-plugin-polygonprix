@@ -31,6 +31,35 @@
 ; and so 179 T more between lists that run back to back. Without it the
 ; image is byte for byte the one from before controller 2.
 ;
+; Assembled with -DSPINNER (parrotcart_frames(... SPINNER), which is
+; cvframes_spinner(); it implies CONTROLLER2), it counts a spinner on port 1:
+; the Super Action Controller's wheel, the Driving Module's steering wheel,
+; or the Roller Controller's X. Each step of one pulls INT, and the BIOS's
+; RST 38 jumps to $801E: spin_isr reads port 1 in joystick mode and counts
+; SPIN ($7003) up when bit 4 is low and bit 5 high, down when both are low,
+; as the BIOS's own spinner routine does. It reads port 2 too, as that
+; routine does, but doesn't count it. It saves AF in AF' and touches
+; nothing else: no VDP port, so a step between a list's two VDP control
+; writes is harmless. The controllers stay in joystick mode but for the
+; keypad reads, which run with interrupts off (97 T: a step then waits
+; for them). After the reports above:
+;   read $FFB0+spin     the spinner: the low nibble of SPIN_REP ($7004), a
+;                       count that follows SPIN by at most 7 a frame (the
+;                       rest comes in the frames after), so the cart can
+;                       tell the way from the nibble alone. 32 or more
+;                       behind, 16 of them are dropped each frame (the
+;                       nibble stays as it was), so a spinner turned faster
+;                       than 7 steps a frame loses steps but never reads
+;                       as turning the other way
+; Costs: a step is 150 T in MAME (151 on the console, whose INTACK has the
+; M1 wait too): IM 1's 13, JP $801E at $0038 11, JP spin_isr 11, spin_isr
+; at most 115. The frame's start is 830 (170 more than CONTROLLER2's), 703
+; between lists back to back. MAME pulls INT at most every 3 ms (333 steps
+; a second, 6 in a frame, 2 in a vertical blank), so a list keeps 2 steps'
+; time (302 T) spare in its vertical blank part and 6 (906 T) in its frame
+; (cvframes.h: CVF_SPIN_*). A spinner turned faster than that takes 151 T a
+; step more from the list. The plain and CONTROLLER2 images are as before.
+;
 ; A list, at $9000:
 ;   vertical blank part, VRAM writes as fast as the Z80 goes
 ;     1 lo hi n d*n     VRAM run: address lo, hi|$40, n bytes (1-255)
@@ -48,7 +77,7 @@
 ;   vertical blank:  run 106 + 23n, PSG 75 + 52n, register 114, end 54
 ;   active display:  run 106 + 31n, PSG 75 + 52n, end 52
 ; and the frame's start, from the NMI to the first command: about 480 (660
-; with CONTROLLER2)
+; with CONTROLLER2, 830 with SPINNER, and 151 a spinner step)
 ;
 ; VRAM: patterns $0000, colours $2000, names $1800, sprites off ($1B00 =
 ; $D0). The cart never writes slot 0 of a third, which stays all zero:
@@ -57,6 +86,11 @@
 ;   sjasmplus --nologo --sym=gbkernel.sym gbkernel.asm -> gbkernel.bin (16K)
 ;=========================================================================
                 DEVICE  NOSLOT64K
+        IFDEF SPINNER                           ; (SPINNER reports at $FFB0, a CONTROLLER2 select)
+        IFNDEF CONTROLLER2
+                DEFINE  CONTROLLER2
+        ENDIF
+        ENDIF
 
 PSG             EQU     0xFF
 VDP_DATA        EQU     0xBE
@@ -69,17 +103,28 @@ STACK_TOP       EQU     0x7400
 FRAMES          EQU     0x7000          ; NMIs so far
 SEEN            EQU     0x7001          ; FRAMES when the last frame started
 SEQ             EQU     0x7002          ; frames started
+SPIN            EQU     0x7003          ; SPINNER: spinner steps (spin_isr's)
+SPIN_REP        EQU     0x7004          ; ...and as reported, at most 7 a frame behind
 LIST            EQU     0x9000          ; (cvframes.h: CVF_LIST_AT)
 
                 ORG     0x8000
                 DB      0x55,0xAA               ; skip the BIOS title screen
                 DW      0,0,0,0
                 DW      start
+        IFDEF SPINNER
+                DUP     6
+                ret
+                nop
+                nop
+                EDUP
+                jp      spin_isr                ; $801E: RST 38, the controllers' INT
+        ELSE
                 DUP     7
                 ret
                 nop
                 nop
                 EDUP
+        ENDIF
                 jp      nmi                     ; $8021
                 DB      "GAME BOY/SD CART/2026",0
 
@@ -92,6 +137,32 @@ nmi:            push    af
                 pop     af
                 retn
 
+        IFDEF SPINNER
+; a spinner step on port 1 (INT): count it, by bits 4 and 5 in joystick
+; mode. The controllers are in joystick mode whenever interrupts are on.
+; T with the M1 waits: 87 no step, 104 down, 115 up.
+spin_isr:       ex      af,af'                  ; 5
+                in      a,(CTRL1)               ; 12
+                and     0x30                    ; 8
+                jr      z,.down                 ; 13 / 8: both low, down
+                cp      0x20                    ; 8
+                jr      nz,.done                ; 13 / 8: bit 4 high, no step
+                ld      a,(SPIN)                ; 14
+                inc     a                       ; 5
+                ld      (SPIN),a                ; 14
+                in      a,(CTRL2)               ; 12: port 2 too, as the BIOS reads it
+                ex      af,af'                  ; 5
+                ei                              ; 5
+                ret                             ; 11
+.down:          ld      a,(SPIN)
+                dec     a
+                ld      (SPIN),a
+.done:          in      a,(CTRL2)
+                ex      af,af'
+                ei
+                ret
+        ENDIF
+
 start:          di
                 ld      sp,STACK_TOP
                 im      1
@@ -101,12 +172,130 @@ start:          di
                 ld      (FRAMES),a
                 ld      (SEEN),a
                 ld      (SEQ),a
+        IFDEF SPINNER
+                ld      (SPIN),a
+                ld      (SPIN_REP),a
+                out     (JOY_MODE),a            ; joystick mode, where spin_isr reads the steps
+                ei
+        ENDIF
                 in      a,(VDP_CTRL)            ; clear F
                 ld      a,0xE0                  ; 16K, display on, vertical blank NMI on
                 out     (VDP_CTRL),a
                 ld      a,0x81
                 out     (VDP_CTRL),a
 
+        IFDEF SPINNER
+; The frame's start with SPINNER: the controllers in joystick mode but for
+; the keypad reads, which run with interrupts off; then the reports as
+; CONTROLLER2's, and the spinner's.
+frame:          ld      hl,FRAMES
+                ld      a,(SEEN)
+.wait:          cp      (hl)
+                jr      z,.wait
+                ld      a,(hl)
+                ld      (SEEN),a
+                in      a,(VDP_CTRL)            ; F off, so the next vertical blank raises NMI
+                ld      h,0xFF
+                in      a,(CTRL2)               ; controller 2's joystick (joystick mode since the last frame)
+                ld      c,a
+                in      a,(CTRL1)               ; joystick: bits 0-3, left fire bit 6
+                ld      e,a
+                di                              ; (a step waits for joystick mode again)
+                out     (KEY_MODE),a
+                and     0x0F
+                or      0xC0
+                ld      l,a
+                ld      a,(hl)                  ; report the joystick (the keypad's settling time)
+                in      a,(CTRL1)               ; keypad: bits 0-3, right fire bit 6
+                ld      d,a
+                in      a,(CTRL2)               ; controller 2's keypad
+                out     (JOY_MODE),a
+                ei
+                ld      b,a
+                ld      a,d
+                and     0x0F
+                or      0xE0
+                ld      l,a
+                ld      a,(hl)                  ; report the keypad
+                ld      a,e
+                rlca
+                rlca                            ; left fire to bit 0
+                and     1
+                ld      e,a
+                ld      a,d
+                rlca
+                rlca
+                rlca                            ; right fire to bit 1
+                and     2
+                or      e
+                or      0xD0
+                ld      l,a
+                ld      a,(hl)                  ; report the fire buttons
+                ld      a,c                     ; controller 2, 64 lower
+                and     0x0F
+                or      0x80
+                ld      l,a
+                ld      a,(hl)                  ; its joystick ($FF80+)
+                ld      a,b
+                and     0x0F
+                or      0xA0
+                ld      l,a
+                ld      a,(hl)                  ; its keypad ($FFA0+)
+                ld      a,c
+                rlca
+                rlca
+                and     1
+                ld      c,a
+                ld      a,b
+                rlca
+                rlca
+                rlca
+                and     2
+                or      c
+                or      0x90
+                ld      l,a
+                ld      a,(hl)                  ; its fire buttons ($FF90+)
+                ld      a,(SPIN_REP)            ; the spinner: SPIN_REP follows SPIN, 7 a frame at most
+                ld      b,a
+                ld      a,(SPIN)                ; (spin_isr's, read once)
+                sub     b                       ; SPIN_REP behind by this
+                jp      p,.up
+                cp      0xE0
+                jr      nc,.down7
+                ld      a,b                     ; 32 or more behind: 16 of them dropped
+                sub     16                      ; (the nibble reported is the same)
+                ld      b,a
+                ld      a,0xF9
+                jr      .rep
+.down7:         cp      0xF9                    ; -7 or more: all of it
+                jr      nc,.rep
+                ld      a,0xF9
+                jr      .rep
+.up:            cp      0x20
+                jr      c,.up7
+                ld      a,b
+                add     a,16
+                ld      b,a
+                ld      a,7
+                jr      .rep
+.up7:           cp      8
+                jr      c,.rep
+                ld      a,7
+.rep:           add     a,b
+                ld      (SPIN_REP),a
+                and     0x0F
+                or      0xB0
+                ld      l,a
+                ld      a,(hl)                  ; report the spinner ($FFB0+)
+                ld      a,(SEQ)
+                inc     a
+                ld      (SEQ),a
+                and     0x0F
+                or      0xF0
+                ld      l,a
+                ld      a,(hl)                  ; the cart puts this frame's list at $9000
+                ld      hl,LIST
+        ELSE
 frame:          ld      hl,FRAMES
                 ld      a,(SEEN)
 .wait:          cp      (hl)
@@ -182,6 +371,7 @@ frame:          ld      hl,FRAMES
                 ld      l,a
                 ld      a,(hl)                  ; the cart puts this frame's list at $9000
                 ld      hl,LIST
+        ENDIF
 
 ; ---- vertical blank part -------------------------------------------------
 vop:            ld      a,(hl)                  ; 8

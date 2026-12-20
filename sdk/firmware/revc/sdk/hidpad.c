@@ -74,7 +74,11 @@ bool hidpad_parse(hidpad_t *h, const uint8_t *d, uint16_t len, uint16_t vid) {
         switch (tag) {
         case 10:                            // collection
             if (u == 1 && pad_depth < 0 && nusage &&                 // Joystick, Game Pad, Multi-axis Controller
-                (usage[0] == 0x10004 || usage[0] == 0x10005 || usage[0] == 0x10008))
+                (usage[0] == 0x10004 || usage[0] == 0x10005 || usage[0] == 0x10008
+#if CVPAD_ANALOG
+                 || usage[0] == 0x20002                             // (Automobile Simulation Device: a wheel)
+#endif
+                 ))
                 pad_depth = depth;
             depth++;
             break;
@@ -94,6 +98,11 @@ bool hidpad_parse(hidpad_t *h, const uint8_t *d, uint16_t len, uint16_t vid) {
                 int which = -1;
                 if (page == 1 && id >= 0x30 && id <= 0x35) which = HP_X + (id - 0x30);
                 else if (page == 1 && id == 0x39) which = HP_HAT;
+#if CVPAD_ANALOG
+                else if (page == 2 && id == 0xC4) which = HP_ACCEL;
+                else if (page == 2 && id == 0xC5) which = HP_BRAKE;
+                else if (page == 2 && id == 0xC8) which = HP_STEER;
+#endif
                 if (which >= 0 && !h->f[which].size && g.size <= 32) {
                     h->f[which] = (hidpad_field_t){bit, (uint8_t)g.size, g.lmin, lmax};
                 } else if (page == 9 && id >= 1 && id <= HP_BUTTONS && g.size == 1) {
@@ -144,6 +153,16 @@ static int16_t axis(const hidpad_field_t *f, int32_t v) {
 
 static int16_t flip(int16_t v) { return v == -GP_STICK_MAX - 1 ? GP_STICK_MAX : (int16_t)-v; }
 
+#if CVPAD_ANALOG
+// a trigger or a pedal, 0-255 from the bottom of its range
+static uint8_t travel(const hidpad_field_t *f, int32_t v) {
+    int64_t lo = f->lmin, hi = f->lmax;
+    if (hi <= lo) return 0;
+    int64_t x = ((int64_t)v - lo) * 255 / (hi - lo);
+    return (uint8_t)(x < 0 ? 0 : x > 255 ? 255 : x);
+}
+#endif
+
 bool hidpad_report(hidpad_t *h, const uint8_t *r, uint16_t len) {
     if (h->has_ids) {
         if (!len || r[0] != h->report_id) return false;
@@ -166,6 +185,23 @@ bool hidpad_report(hidpad_t *h, const uint8_t *r, uint16_t len) {
     p->raw[1] = (uint16_t)v[HP_Y];
     p->raw[2] = (uint16_t)v[rx];
     p->raw[3] = (uint16_t)v[ry];
+#if CVPAD_ANALOG
+    // the triggers' travel: Rx and Ry when Z and Rz are the right stick, else the pedals
+    p->lt = p->rt = p->analog = 0;
+    if (rx == HP_Z && f[HP_RX].size && f[HP_RY].size) {
+        p->lt = travel(&f[HP_RX], v[HP_RX]);
+        p->rt = travel(&f[HP_RY], v[HP_RY]);
+        p->analog = 1;
+    } else if (f[HP_ACCEL].size || f[HP_BRAKE].size) {
+        if (f[HP_BRAKE].size) p->lt = travel(&f[HP_BRAKE], v[HP_BRAKE]);
+        if (f[HP_ACCEL].size) p->rt = travel(&f[HP_ACCEL], v[HP_ACCEL]);
+        p->analog = 1;
+    }
+    if (!f[HP_X].size && f[HP_STEER].size) {
+        p->lx = axis(&f[HP_STEER], v[HP_STEER]);
+        p->raw[0] = (uint16_t)v[HP_STEER];
+    }
+#endif
 
     uint32_t b = 0, raw = 0;
     for (int n = 0; n < h->buttons; n++) {

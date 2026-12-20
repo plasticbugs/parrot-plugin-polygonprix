@@ -36,6 +36,10 @@ Z80_HZ = 3579545
 FRAME_T = 262 * 228
 NOWAIT_T, NOWAIT2_T, NMI_T = 354, 533, 105
 START_T, START2_T = 480, 660
+# by the record's second byte: 0 plain, 1 CONTROLLER2, 3 SPINNER (the
+# report's path with the spinner at rest; gbkernel.asm's header)
+STARTS = {0: START_T, 1: START2_T, 3: 830}
+NOWAITS = {0: NOWAIT_T, 1: NOWAIT2_T, 3: 687}
 STEP_T = 64                       # an output sample every 64 cycles: 55,930 a second
 # MAME's recording of the cart's lists, in dBFS, against the levels' units
 # (the mean square of the voices' summed levels, 1.0 a voice at attenuation
@@ -110,7 +114,7 @@ def events(recs):
     t0 = None
     for _flags, ctrl2, b in recs:
         if t0 is None:
-            t0 = START2_T if ctrl2 else START_T
+            t0 = STARTS.get(ctrl2, START2_T)
         i, t, vblank = 0, 0, True
         while i < len(b):
             op = b[i]
@@ -140,7 +144,7 @@ def events(recs):
             end += NMI_T
             nmi_next += FRAME_T
             past = True
-        t0 = end + (NOWAIT2_T if ctrl2 else NOWAIT_T) if past else nmi_next + (START2_T if ctrl2 else START_T)
+        t0 = end + NOWAITS.get(ctrl2, NOWAIT2_T) if past else nmi_next + STARTS.get(ctrl2, START2_T)
         if not past:
             nmi_next += FRAME_T
     return ev, t0 or 0

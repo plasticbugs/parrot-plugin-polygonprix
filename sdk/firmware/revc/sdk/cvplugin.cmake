@@ -19,6 +19,10 @@
 #   cvframes_controller2(game)   after cvframes_serve2: the kernel reads
 #                                controller 2 as well (gbkernel.asm built
 #                                with CONTROLLER2), and cvf_input2() has it
+#   cvframes_spinner(game)       instead of cvframes_controller2: that, and
+#                                the kernel counts port 1's spinner too
+#                                (gbkernel.asm built with SPINNER), for
+#                                cvf_spinner()
 #   cvpsram_use(nes)             the PSRAM (cvpsram.h)
 #   (before pico_sdk_import.cmake: include(.../sdk/cvpad_tinyusb.cmake), for
 #   cvpad_use's USB host from sdk/tinyusb, TinyUSB 0.21.0, whose tuh_task()
@@ -29,8 +33,8 @@
 #                                path: midihello's directory has another),
 #                                or with OWN_TUSB_CONFIG the plugin's own
 #                                (host, HID); USES usb-host
-#   cvcart_features(myplugin [PADS] [KEYBOARD] [MOUSE] [MIDI_IN] [MIDI_OUT]
-#                   [MIDI_TIMED] [PSRAM] [CARD])
+#   cvcart_features(myplugin [PADS] [ONE_PAD] [ANALOG] [KEYBOARD] [MOUSE]
+#                   [MIDI_IN] [MIDI_OUT] [MIDI_TIMED] [PSRAM] [CARD])
 #                                what the plugin uses, each a switch, before
 #                                cvcart_plugin(): the USB ones are cvusb.h
 #                                (instead of cvpad_use), PSRAM cvpsram_use,
@@ -164,7 +168,8 @@ function(cvkernel_generate)
 endfunction()
 
 # the Game Boy kernel, the handoff and the pin order, once a build directory
-# (and the kernel that reads controller 2 too, in cvframes/controller2)
+# (and the kernel that reads controller 2 too, in cvframes/controller2, and
+# the one that counts a spinner as well, in cvframes/spinner)
 function(cvframes_generate)
     get_property(done DIRECTORY PROPERTY CVFRAMES_GEN)
     if (done)
@@ -194,6 +199,16 @@ function(cvframes_generate)
         OUTPUT ${GEN}/controller2/gbkernel.h
         COMMAND python3 ${CVSDK_REVC}/sdplayer/bin2c.py ${GEN}/controller2/gbkernel.bin gbkernel_bin ${GEN}/controller2/gbkernel.h
         DEPENDS ${GEN}/controller2/gbkernel.bin ${CVSDK_REVC}/sdplayer/bin2c.py)
+    file(MAKE_DIRECTORY ${GEN}/spinner)
+    add_custom_command(
+        OUTPUT ${GEN}/spinner/gbkernel.bin
+        COMMAND sjasmplus --nologo -DSPINNER ${GBK}
+        WORKING_DIRECTORY ${GEN}/spinner
+        DEPENDS ${GBK})
+    add_custom_command(
+        OUTPUT ${GEN}/spinner/gbkernel.h
+        COMMAND python3 ${CVSDK_REVC}/sdplayer/bin2c.py ${GEN}/spinner/gbkernel.bin gbkernel_bin ${GEN}/spinner/gbkernel.h
+        DEPENDS ${GEN}/spinner/gbkernel.bin ${CVSDK_REVC}/sdplayer/bin2c.py)
     add_custom_command(
         OUTPUT ${GEN}/handoff.bin
         COMMAND sjasmplus --nologo ${HO}
@@ -244,6 +259,24 @@ function(cvframes_controller2 TARGET)
     target_compile_definitions(${TARGET} PRIVATE CVF_CTRL2)
 endfunction()
 
+# cvframes_spinner(game), after cvframes_serve2, instead of
+# cvframes_controller2: controller 2 as that has it, and a spinner on port 1
+# (the Super Action Controller's, the Driving Module's wheel, the Roller
+# Controller's X). The kernel counts its steps on INT and reports the count
+# at $FFB0+ (gbkernel.asm's header: 170 Z80 cycles more at each frame's
+# start than CONTROLLER2, and 151 a step); cvf_spinner() returns it.
+# main()'s #include "gbkernel.h" is that kernel.
+function(cvframes_spinner TARGET)
+    get_target_property(src ${TARGET} SOURCES)
+    if (NOT src MATCHES "cvfserve\\.S")
+        message(FATAL_ERROR "cvframes_spinner(${TARGET}): after cvframes_serve2(${TARGET}) (or use parrotcart_frames(${TARGET} SPINNER))")
+    endif()
+    set(GEN ${CMAKE_CURRENT_BINARY_DIR}/cvframes)
+    target_sources(${TARGET} PRIVATE ${GEN}/spinner/gbkernel.h)
+    target_include_directories(${TARGET} BEFORE PRIVATE ${GEN}/spinner)
+    target_compile_definitions(${TARGET} PRIVATE CVF_CTRL2 CVF_SPINNER)
+endfunction()
+
 function(cvpsram_use TARGET)
     target_sources(${TARGET} PRIVATE ${CVSDK_DIR}/cvpsram.c)
     target_include_directories(${TARGET} PRIVATE ${CVSDK_DIR})
@@ -266,10 +299,14 @@ function(cvpad_switches TARGET ONE_PAD ALL_DRIVERS)
     endif()
 endfunction()
 
-# cvpad_use(TARGET [OWN_TUSB_CONFIG] [ONE_PAD] [ALL_DRIVERS]): the pads
-# without cvusb (cvpad_switches() above has ONE_PAD and ALL_DRIVERS)
+# cvpad_use(TARGET [OWN_TUSB_CONFIG] [ONE_PAD] [ALL_DRIVERS] [ANALOG]): the
+# pads without cvusb (cvpad_switches() above has ONE_PAD and ALL_DRIVERS;
+# ANALOG is the triggers' travel, gamepad.h's CVPAD_ANALOG)
 function(cvpad_use TARGET)
-    cmake_parse_arguments(P "OWN_TUSB_CONFIG;ONE_PAD;ALL_DRIVERS" "" "" ${ARGN})
+    cmake_parse_arguments(P "OWN_TUSB_CONFIG;ONE_PAD;ALL_DRIVERS;ANALOG" "" "" ${ARGN})
+    if (P_ANALOG)
+        target_compile_definitions(${TARGET} PRIVATE CVPAD_ANALOG=1)
+    endif()
     get_target_property(features ${TARGET} CVCART_FEATURES)
     if (features MATCHES "PADS|KEYBOARD|MOUSE|MIDI")
         message(FATAL_ERROR "cvpad_use(${TARGET}) with cvcart_features()'s USB features: PADS there takes its place")
@@ -316,7 +353,7 @@ endfunction()
 # set here. Call it before cvcart_plugin(), which adds the USES it sets to
 # its own. It takes the place of cvpad_use() (the two can't be together).
 function(cvcart_features TARGET)
-    set(known PADS ONE_PAD KEYBOARD MOUSE MIDI_IN MIDI_OUT MIDI_TIMED PSRAM CARD)
+    set(known PADS ONE_PAD ANALOG KEYBOARD MOUSE MIDI_IN MIDI_OUT MIDI_TIMED PSRAM CARD)
     cmake_parse_arguments(F "${known}" "" "" ${ARGN})
     if (F_UNPARSED_ARGUMENTS)
         string(REPLACE ";" " " known_s "${known}")
@@ -324,6 +361,9 @@ function(cvcart_features TARGET)
     endif()
     if (F_ONE_PAD AND NOT F_PADS)
         message(FATAL_ERROR "cvcart_features(${TARGET}): ONE_PAD is the number of PADS' slots, so it comes with PADS")
+    endif()
+    if (F_ANALOG AND NOT F_PADS)
+        message(FATAL_ERROR "cvcart_features(${TARGET}): ANALOG is the pads' triggers, so it comes with PADS")
     endif()
     if (F_MIDI_TIMED AND NOT (F_MIDI_IN OR F_MIDI_OUT))
         message(FATAL_ERROR "cvcart_features(${TARGET}): MIDI_TIMED times the MIDI that goes out, so it comes with MIDI_IN or MIDI_OUT")
@@ -377,6 +417,9 @@ function(cvcart_features TARGET)
             list(APPEND usb_src ${CVPAD_SOURCES})
             target_compile_definitions(${TARGET} PRIVATE CVUSB=1)    # cvpad.c's hooks for cvusb.c
             cvpad_switches(${TARGET} "${F_ONE_PAD}" "")
+            if (F_ANALOG)                   # the triggers' travel in gamepad_t (gamepad.h)
+                target_compile_definitions(${TARGET} PRIVATE CVPAD_ANALOG=1 CVUSB_ANALOG=1)
+            endif()
             set_source_files_properties(${CVSDK_DIR}/cvpadtab.c TARGET_DIRECTORY ${TARGET} PROPERTIES COMPILE_OPTIONS -Os)
         endif()
         if (F_KEYBOARD OR F_MOUSE)

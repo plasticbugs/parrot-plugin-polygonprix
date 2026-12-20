@@ -227,10 +227,18 @@ int nescv_check_index(const nescv_t *e) {
 
 #define FRAME_T    (262 * 228)
 #define VBLANK_T   (70 * 228)
-#ifdef CVF_CTRL2                        // the kernel reads controller 2 too (cvframes_controller2())
+#if defined(CVF_SPINNER)                // and a spinner (cvframes_spinner(): cvframes.h's CVF_SPIN_*)
+#define C_START    830
+#define C_SPIN_VB  302                  // time kept for 2 steps in the blank, 6 in the frame
+#define C_SPIN     906
+#elif defined(CVF_CTRL2)                // the kernel reads controller 2 too (cvframes_controller2())
 #define C_START    660
 #else
 #define C_START    480
+#endif
+#ifndef C_SPIN
+#define C_SPIN_VB  0
+#define C_SPIN     0
 #endif
 #define C_RUN_VB   106
 #define C_BYTE_VB  23
@@ -241,8 +249,8 @@ int nescv_check_index(const nescv_t *e) {
 #define C_REG      114
 #define C_END_VB   54
 #define C_END      52
-#define VB_LIMIT   (VBLANK_T - 600)
-#define LIST_LIMIT (FRAME_T - 1200)
+#define VB_LIMIT   (VBLANK_T - 600 - C_SPIN_VB)
+#define LIST_LIMIT (FRAME_T - 1200 - C_SPIN)
 
 typedef struct {
     uint8_t *b;

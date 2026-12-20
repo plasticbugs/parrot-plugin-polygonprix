@@ -25,6 +25,7 @@ The new plugin leaves out the kit's [`examples/`](https://github.com/plasticbugs
 | Feature | What plugs in | The USB port | `USES` |
 |---|---|---|---|
 | `PADS` | up to two game pads | host | usb-host |
+| `ANALOG` | nothing (with `PADS`: how far the pads' triggers are pulled) | | |
 | `KEYBOARD` | a USB keyboard | host | usb-host |
 | `MOUSE` | a USB mouse | host | usb-host |
 | `MIDI_IN` | a USB MIDI keyboard, or any class-compliant MIDI device | host | usb-host |
@@ -106,8 +107,9 @@ player lights show the pad's number. A Switch pad takes a moment to
 start after it's plugged in, so `cvusb_pad_kind()` can name it before
 `cvusb_pad()` returns it. Other pads read as at rest from the moment
 they're found, even if they send nothing until a button is pressed. The
-triggers are buttons (`GP_ZL`, `GP_ZR`). On a PS4 pad, Share is
-`GP_MINUS` and Options `GP_PLUS`.
+triggers are buttons (`GP_ZL`, `GP_ZR`), and with `ANALOG` they have
+their travel too (below). On a PS4 pad, Share is `GP_MINUS` and Options
+`GP_PLUS`.
 
 These Xbox pads are read:
 
@@ -148,6 +150,35 @@ cvcart_features(myplugin PADS ONE_PAD CARD)
 Then `cvusb_pad(0, ...)` is the only pad, and a second pad plugged in
 waits until the first is pulled out or switched off. Leave `ONE_PAD`
 out of a plugin that reads `cvusb_pad(1, ...)` or uses `cvplayers.h`.
+
+#### The triggers' travel: `ANALOG`
+
+A driving game wants to know how far a trigger is pulled. Add `ANALOG`
+to `PADS`:
+
+```cmake
+cvcart_features(myplugin PADS ANALOG)
+```
+
+Then `gamepad_t` has three more fields:
+
+```c
+p.lt, p.rt                      // the left and right triggers, 0 (let go) to 255 (all the way)
+p.analog                        // 1: the pad sent its triggers' travel; 0: they're only buttons
+```
+
+Xbox pads (360, One and Series, and the original Xbox's), the DualShock 4
+and the DualSense send their travel. So does a wheel that reports its
+pedals as HID's accelerator and brake: the brake is `lt`, the accelerator
+`rt`, and the wheel's steering is `lx` when it has no X axis. A pad whose
+triggers are only buttons, like the Switch Pro Controller, gives 0 or 255
+from `GP_ZL` and `GP_ZR`, with `analog` 0. So do pads read through the
+firmware's pad table. `GP_ZL` and `GP_ZR` still work on every pad.
+
+`ANALOG` adds about 0.4 KB of code and 0.1 KB of data. Without it
+`gamepad_t` is as it always was. `cvpad_use(myplugin ANALOG)` turns it
+on for a plugin that uses `cvpad_use()`. No wheel has been tried on a
+console yet, and nor have the triggers.
 
 On a console, the cart has been tried with the Switch Pro Controller,
 the Switch 2 Pro Controller, a PS4 controller, 8BitDo pads in their
@@ -405,6 +436,7 @@ model of the console and the USB port. It reads `cvcart_features()` from
 |---|---|
 | `pad=south+left`, `lstick=1500,-900`, `rstick=0,2047`, `pad=off` | a game pad |
 | `pad2=east`, `lstick2=...`, `rstick2=...` | a second game pad |
+| `ltrig=128`, `rtrig=255`, `ltrig2=...`, `rtrig2=...` | how far a pad's triggers are pulled, 0-255 (`ANALOG`) |
 | `padkind=hid`, `pad2kind=hid` | a pad that isn't a Switch Pro Controller (`switch` is one) |
 | `keydown=04`, `keyup=04`, `mods=02` | a keyboard, by USB code (`E0` to `E7` are the modifiers) |
 | `mouse=40,20,1,1` | a mouse, with dx, dy, buttons and wheel |
@@ -429,7 +461,3 @@ try those on a console.
   MIDI device at a time.
 - Switching the port between host and device after the start, for
   example when a computer is plugged in later.
-- A DualShock 4's right stick. A pad's right stick is read from its Rx
-  and Ry when it has them, and from Z and Rz otherwise. A DualShock 4 has
-  both, with its triggers on Rx and Ry, so its right stick reads as its
-  triggers.

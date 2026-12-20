@@ -89,3 +89,19 @@ also, from elsewhere:
       midiq.c (0.2.21, branch midi-steady). Without MIDI_TIMED, plugins and
       the firmware build the same to the byte. Not in the cart's
       repository yet
+  gbcv/kernel/gbkernel.asm, firmware/revc/sdk/cvframes.c/.h,
+  cvplugin.cmake, cvinput.h and README.md
+      the kit's own: SPINNER (cvframes_spinner(), parrotcart_frames(...
+      SPINNER)), a spinner on port 1 counted by a routine at $801E and
+      reported at $FFB0 for cvf_spinner(); cvin_sac_button() for the Super
+      Action Controller's purple and blue buttons. Core 1's loop is the
+      same. Without SPINNER the kernels, and every plugin, build the same
+      to the byte. Not in the cart's repository yet
+  firmware/revc/sdk/gamepad.h, cvpad.c, hidpad.c/.h, xinput.c, cvusb.h,
+  cvplugin.cmake, README.md, test/cvusb_test.c and test/run.sh
+      the kit's own: ANALOG (cvcart_features(... PADS ANALOG), or
+      cvpad_use(... ANALOG)), the triggers' travel in gamepad_t's lt and
+      rt, from Xbox pads, the DualShock 4 and DualSense, and a wheel's
+      pedals (HID's Simulation Controls, its steering as lx). Without
+      ANALOG gamepad_t and every plugin build the same to the byte. Not
+      in the cart's repository yet

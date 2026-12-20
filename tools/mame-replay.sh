@@ -40,10 +40,14 @@ sdk=$kit/sdk
 command -v sjasmplus >/dev/null 2>&1 || { echo "mame-replay: sjasmplus isn't installed (it builds the kernel MAME runs)" >&2; exit 1; }
 
 # the kernel the lists are for: its first record says ('K' the screen kernel, 'F' the frame kernel,
-# and for 'F' a second byte of 1 when the plugin has CONTROLLER2: the kernel that reads controller 2)
+# and for 'F' a second byte of 1 when the plugin has CONTROLLER2: the kernel that reads controller 2,
+# or 3 when it has SPINNER: the one that counts a spinner too)
 if [ "$(head -c 1 "$lists")" = F ]; then
-    define=
-    [ "$(head -c 2 "$lists" | tail -c 1 | od -An -tu1 | tr -d ' ')" = 1 ] && define=-DCONTROLLER2
+    case $(head -c 2 "$lists" | tail -c 1 | od -An -tu1 | tr -d ' ') in
+        1) define=-DCONTROLLER2 ;;
+        3) define=-DSPINNER ;;
+        *) define= ;;
+    esac
     (cd "$out/mame" && sjasmplus --nologo $define "$sdk/gbcv/kernel/gbkernel.asm" >/dev/null 2>&1)
     cart=$out/mame/gbkernel.bin
 else

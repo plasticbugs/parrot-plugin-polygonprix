@@ -1,7 +1,8 @@
 #!/bin/sh
 # test/run.sh -- the SDK's checks that run on the Mac:
 #   1. cvusb_test: the USB readers (keyboards, mice, pads, MIDI both ways,
-#      a MIDI device's descriptors) and cvinput.h's player 1
+#      a MIDI device's descriptors) and cvinput.h's player 1; again with
+#      CVPAD_ANALOG, the triggers' travel and a wheel's pedals
 #   2. test_cvreadme.py: the README converter, rule by rule
 #   3. the pad table: mkpadtable.py's binary of padtable.txt read back to
 #      lines and made again, the same bytes; cvpadtab_test: the reader
@@ -20,6 +21,10 @@ cd "$here"
 cc -O2 -std=c11 -Wall -Wextra -Wno-missing-field-initializers -fsanitize=address,undefined -I. -DCVUSB_PADS=1 \
     test/cvusb_test.c cvusb_keys.c cvusb_midi.c hidpad.c swpro.c -o "$out/cvusb_test"
 "$out/cvusb_test"
+# (and with CVPAD_ANALOG, the triggers' travel: cvcart_features ... ANALOG)
+cc -O2 -std=c11 -Wall -Wextra -Wno-missing-field-initializers -fsanitize=address,undefined -I. -DCVUSB_PADS=1 -DCVPAD_ANALOG=1 \
+    test/cvusb_test.c cvusb_keys.c cvusb_midi.c hidpad.c swpro.c -o "$out/cvusb_test_analog"
+"$out/cvusb_test_analog"
 python3 -I test/test_cvreadme.py
 python3 -I mkpadtable.py padtable.txt --bin "$out/padtable.bin"
 python3 -I mkpadtable.py --dump "$out/padtable.bin" > "$out/padtable-dump.txt"

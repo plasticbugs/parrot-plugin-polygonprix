@@ -1,5 +1,5 @@
 #!/bin/sh
-# tools/mame-controllers.sh OUT_DIR [plain]
+# tools/mame-controllers.sh OUT_DIR [plain|spinner]
 #
 # The frame kernel's controller reports on MAME's ColecoVision: a Lua
 # script (tools/mame/controllers.lua) presses each direction, both fire
@@ -10,20 +10,26 @@
 #
 # The kernel is gbkernel.asm built with CONTROLLER2, or as plugins without
 # it have it with "plain" (then controller 1 only, and nothing may be
-# reported where controller 2's go).
+# reported where controller 2's go), or with SPINNER, which reads both
+# controllers too, with "spinner" (tools/mame-spinner.sh checks its
+# spinner).
 #
 # Needs mame, sjasmplus and the ColecoVision BIOS (MAME_ROMPATH=dir, holding
 # coleco.zip; tools/mame/bios.sh says what it is, and this says what's
 # missing). MAME runs headless: no window, no sound, a time limit.
 set -e
 kit=$(cd "$(dirname "$0")/.." && pwd)
-out=${1:?usage: tools/mame-controllers.sh OUT_DIR [plain]}
+out=${1:?usage: tools/mame-controllers.sh OUT_DIR [plain|spinner]}
 mkdir -p "$out/mame"
 out=$(cd "$out" && pwd)
 command -v sjasmplus >/dev/null 2>&1 || { echo "controllers: sjasmplus isn't installed (it builds the kernel MAME runs)"; exit 1; }
 . "$kit/tools/mame/bios.sh"
 bios_check || { printf 'controllers: %s\n' "$bios_why"; exit 1; }
-if [ "$2" = plain ]; then define= ctrl2=0; else define=-DCONTROLLER2 ctrl2=1; fi
+case $2 in
+    plain) define= ctrl2=0 ;;
+    spinner) define=-DSPINNER ctrl2=1 ;;
+    *) define=-DCONTROLLER2 ctrl2=1 ;;
+esac
 (cd "$out/mame" && sjasmplus --nologo $define "$kit/sdk/gbcv/kernel/gbkernel.asm" >/dev/null 2>&1)
 PC_CTRL2=$ctrl2 SDL_VIDEODRIVER=dummy mame coleco ${MAME_ROMPATH:+-rompath "$MAME_ROMPATH"} -cart "$out/mame/gbkernel.bin" \
     -video none -videodriver dummy -window -nomaximize -sound none \

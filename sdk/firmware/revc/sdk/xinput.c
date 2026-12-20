@@ -113,6 +113,11 @@ static void decode_360(gamepad_t *g, const uint8_t *b) {
     if (b[4] > TRIGGER_8) k |= GP_ZL;
     if (b[5] > TRIGGER_8) k |= GP_ZR;
     g->buttons = k;
+#if CVPAD_ANALOG
+    g->lt = b[4];
+    g->rt = b[5];
+    g->analog = 1;
+#endif
     sticks(g, b + 6);
 }
 
@@ -137,6 +142,11 @@ static void decode_one(xinput_t *x, const uint8_t *r) {
     if ((r[8] | r[9] << 8) > TRIGGER_10) k |= GP_ZR;
     if (x->guide) k |= GP_HOME;
     g->buttons = k;
+#if CVPAD_ANALOG
+    g->lt = (uint8_t)((r[6] | (r[7] & 3) << 8) >> 2);    // 0-1023 to 0-255
+    g->rt = (uint8_t)((r[8] | (r[9] & 3) << 8) >> 2);
+    g->analog = 1;
+#endif
     sticks(g, r + 10);
 }
 
@@ -160,6 +170,11 @@ static void decode_og(gamepad_t *g, const uint8_t *r) {
     if (r[10] > TRIGGER_8) k |= GP_ZL;
     if (r[11] > TRIGGER_8) k |= GP_ZR;
     g->buttons = k;
+#if CVPAD_ANALOG
+    g->lt = r[10];
+    g->rt = r[11];
+    g->analog = 1;
+#endif
     sticks(g, r + 12);
 }
 

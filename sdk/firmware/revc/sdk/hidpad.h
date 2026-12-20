@@ -22,6 +22,13 @@
 // (0-7), 4 (0-3) or degrees (0-315, 0-359); a value past its range is
 // centred.
 //
+// With CVPAD_ANALOG (gamepad.h), the triggers' travel too: Rx and Ry when
+// the right stick is Z and Rz (a DualShock 4's and a DualSense's L2 and
+// R2), else HID's Simulation Controls Brake (0xC5) and Accelerator (0xC4),
+// a wheel's pedals, as lt and rt. Its Steering (0xC8) is lx when there's no
+// X. The application collection can then be an Automobile Simulation Device
+// as well.
+//
 // Plain C with no Pico dependencies: the firmware and the Mac tests share it.
 #pragma once
 #include <stdbool.h>
@@ -29,7 +36,13 @@
 
 #include "gamepad.h"
 
-enum { HP_X, HP_Y, HP_Z, HP_RX, HP_RY, HP_RZ, HP_HAT, HP_FIELDS };
+enum {
+    HP_X, HP_Y, HP_Z, HP_RX, HP_RY, HP_RZ, HP_HAT,
+#if CVPAD_ANALOG                    // (gamepad.h) HID's Simulation Controls: a wheel's pedals and steering
+    HP_ACCEL, HP_BRAKE, HP_STEER,
+#endif
+    HP_FIELDS
+};
 #define HP_BUTTONS 32
 
 typedef struct {

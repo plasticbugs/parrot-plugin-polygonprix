@@ -21,8 +21,22 @@ enum {
 
 #define GP_STICK_MAX 2047
 
+// CVPAD_ANALOG (cvcart_features(... PADS ANALOG), or cvpad_use(... ANALOG)):
+// the triggers' travel too. lt and rt are 0 (let go) to 255 (all the way);
+// analog is 1 when the pad sends its triggers' travel (an Xbox pad, a
+// DualShock 4 or DualSense, a wheel's pedals), 0 when it has only buttons
+// there (a Switch Pro Controller), whose ZL and ZR then read 0 or 255. A
+// wheel's steering (HID's Simulation Controls) is lx when the wheel has no
+// X. Without it the struct is as it always was.
+#ifndef CVPAD_ANALOG
+#define CVPAD_ANALOG 0
+#endif
 typedef struct {
     uint32_t buttons;               // GP_*, 1 = held
     int16_t lx, ly, rx, ry;         // calibrated, -2048..2047, y up
     uint16_t raw[4];                // the sticks as the pad sent them: lx, ly, rx, ry
+#if CVPAD_ANALOG
+    uint8_t lt, rt;                 // the triggers (ZL, ZR), 0-255
+    uint8_t analog;                 // 1: lt and rt are the pad's own travel; 0: from ZL and ZR
+#endif
 } gamepad_t;

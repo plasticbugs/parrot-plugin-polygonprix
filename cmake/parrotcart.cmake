@@ -71,11 +71,17 @@ endfunction()
 # scaler, cvscale.h) is built in too. The linker leaves it out if nothing
 # calls it.
 #
-#   parrotcart_frames(mygame [CONTROLLER2] [BACK_TO_BACK])
+#   parrotcart_frames(mygame [CONTROLLER2] [SPINNER] [BACK_TO_BACK])
 #
 # CONTROLLER2: the kernel reads the console's controller 2 as well, for
 # cvf_input2(). It costs 179 Z80 cycles at the start of every frame, so
 # leave it out of a plugin that doesn't read controller 2.
+#
+# SPINNER: CONTROLLER2, and the kernel counts a spinner on port 1 (the
+# Super Action Controller's, the Driving Module's wheel, the Roller
+# Controller's X), for cvf_spinner(). It costs 170 Z80 cycles more at the
+# start of every frame, and 151 each step the spinner turns
+# (docs/hardware.md).
 #
 # BACK_TO_BACK: the plugin makes its lists a little longer than a frame, so
 # the console runs them one straight after another and a list's length is
@@ -84,16 +90,18 @@ endfunction()
 # models in test/ and sim/ to check those lists as back to back instead of
 # failing them for running past their frame (docs/testing.md).
 function(parrotcart_frames TARGET)
-    cmake_parse_arguments(P "CONTROLLER2;BACK_TO_BACK" "" "" ${ARGN})
+    cmake_parse_arguments(P "CONTROLLER2;SPINNER;BACK_TO_BACK" "" "" ${ARGN})
     if (P_UNPARSED_ARGUMENTS)
-        message(FATAL_ERROR "parrotcart_frames(${TARGET}): ${P_UNPARSED_ARGUMENTS}? The options are CONTROLLER2 and BACK_TO_BACK")
+        message(FATAL_ERROR "parrotcart_frames(${TARGET}): ${P_UNPARSED_ARGUMENTS}? The options are CONTROLLER2, SPINNER and BACK_TO_BACK")
     endif()
     if (P_BACK_TO_BACK)
         target_compile_definitions(${TARGET} PRIVATE CVF_BACK_TO_BACK=1)
     endif()
     cvframes_use(${TARGET})
     cvframes_serve2(${TARGET})
-    if (P_CONTROLLER2)
+    if (P_SPINNER)
+        cvframes_spinner(${TARGET})         # (controller 2 too)
+    elseif (P_CONTROLLER2)
         cvframes_controller2(${TARGET})
     endif()
     target_sources(${TARGET} PRIVATE ${PARROTCART_SDK}/sdk/cvscale.c)

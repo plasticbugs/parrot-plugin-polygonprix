@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Parrot Cart contributors
+//
 // g2buf.c -- see g2buf.h.
 #include "g2buf.h"
 
@@ -37,6 +40,7 @@ static void region(const g2buf_t *g, uint32_t i, uint32_t *end, uint16_t *addr, 
 
 void g2buf_init(g2buf_t *g) {
     memset(g, 0, sizeof *g);
+    for (int r = 0; r < 24; r++) g->order[r] = (uint8_t)r;
     // the kernel clears all of VRAM: names 0, so every cell shows slot 0,
     // colour 0 (the backdrop: black)
     for (int k = 0; k < 2; k++)
@@ -62,6 +66,8 @@ void g2buf_init(g2buf_t *g) {
     g->gen = 1;
     g->state = G2_WRITE;                     // the solid slots' colours, then a switch to $1C00 (black too)
 }
+
+void g2buf_order(g2buf_t *g, const uint8_t rows[24]) { memcpy(g->order, rows, sizeof g->order); }
 
 // ---- a cell's 8x1 runs ---------------------------------------------------------------
 // A bit for each of the 8 pixels (two words, little-endian) that equals
@@ -131,6 +137,28 @@ static void encode(g2buf_t *g, const uint8_t *cell, unsigned gs) {
     }
 }
 
+// how many of a cell's 64 pixels a slot (its bytes now) would show wrong;
+// a solid slot (s < 16) is that colour everywhere
+static int misses(const g2buf_t *g, const uint8_t *cell, int t, int s) {
+    int bad = 0;
+    for (int l = 0; l < 8; l++) {
+        uint32_t w0, w1;
+        memcpy(&w0, cell + l * 256, 4);
+        memcpy(&w1, cell + l * 256 + 4, 4);
+        uint32_t fg, bg, p;
+        if (s < G2_SOLIDS) { fg = bg = (uint32_t)s; p = 0; }
+        else {
+            const uint32_t i = (uint32_t)(t * 256 + s) * 8u + (uint32_t)l;
+            fg = g->col[i] >> 4;
+            bg = g->col[i] & 15u;
+            p = g->pat[i];
+        }
+        const uint32_t ok = (p & eqmask(w0, w1, fg * 0x01010101u)) | (~p & 0xFFu & eqmask(w0, w1, bg * 0x01010101u));
+        bad += 8 - __builtin_popcount(ok);
+    }
+    return bad;
+}
+
 static int dominant(const uint8_t *cell) {
     uint8_t cnt[16] = {0};
     for (int l = 0; l < 8; l++)
@@ -187,7 +215,10 @@ void g2buf_picture(g2buf_t *g, const uint8_t *cv, const uint8_t *prev) {
     }
     uint8_t *names = g->names[T];
     const uint8_t *shown = g->names[F];
-    for (int idx = 0; idx < 768; idx++) {
+    uint8_t done[768];
+    memset(done, 0, sizeof done);
+    for (int k = 0; k < 768; k++) {
+        const int idx = g->order[k >> 5] * 32 + (k & 31);
         const int t = idx >> 8, p = idx & 255;
         const size_t off = (size_t)(t * 64 + (p >> 5) * 8) * 256 + (size_t)(p & 31) * 8;
         const uint8_t *cell = cv + off;
@@ -204,7 +235,22 @@ void g2buf_picture(g2buf_t *g, const uint8_t *cv, const uint8_t *prev) {
             s = names[idx];
             if (s < G2_SOLIDS || g->ref[F][t * 256 + s] || g->claim[t * 256 + s] == g->gen) s = alloc(g, t);
             if (s < 0) {
-                s = dominant(cell);
+                // no slot left: the nearest of what the TV will have anyway, the
+                // cell as it is now, its neighbours' slots, or its main colour
+                int cand[6], nc = 0;
+                cand[nc++] = dominant(cell);
+                if (shown[idx] >= G2_SOLIDS) cand[nc++] = shown[idx];
+                if ((idx & 31) && done[idx - 1]) cand[nc++] = names[idx - 1];
+                if ((idx & 31) != 31 && done[idx + 1]) cand[nc++] = names[idx + 1];
+                if ((idx & 255) >= 32 && done[idx - 32]) cand[nc++] = names[idx - 32];
+                if ((idx & 255) < 224 && done[idx + 32]) cand[nc++] = names[idx + 32];
+                int best = cand[0], bm = 65;
+                for (int k = 0; k < nc; k++) {
+                    const int m = misses(g, cell, t, cand[k]);
+                    if (m < bm) { bm = m; best = cand[k]; }
+                }
+                s = best;
+                if (s >= G2_SOLIDS) g->claim[t * 256 + s] = g->gen;
                 g->now.overflow++;
             } else {
                 g->claim[t * 256 + s] = g->gen;
@@ -218,6 +264,7 @@ void g2buf_picture(g2buf_t *g, const uint8_t *cv, const uint8_t *prev) {
             names[idx] = (uint8_t)s;
             mark(g, (uint32_t)((T ? AT_NAMES1 : AT_NAMES0) + idx));
         }
+        done[idx] = 1;
     }
     g->cursor = 0;
     g->state = G2_WRITE;
@@ -277,7 +324,11 @@ static void flip(g2buf_t *g, uint8_t *list, size_t *len, uint32_t *cost) {
 bool g2buf_vblank(g2buf_t *g, uint8_t *list, size_t *len, uint32_t *cost, uint32_t limit) {
     if (g->state == G2_IDLE) return false;
     g->now.lists++;
-    if (g->state == G2_WRITE && !emit(g, list, len, cost, limit - G2_REG_T, G2_VBYTE_T, 4)) return false;
+    if (g->state == G2_WRITE) {
+        if (!emit(g, list, len, cost, limit - G2_REG_T, G2_VBYTE_T, 4)) return false;
+        g->state = G2_FLIP;
+    }
+    if (g->hold) return false;
     flip(g, list, len, cost);
     return true;
 }

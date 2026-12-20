@@ -1097,6 +1097,12 @@ bool cvpad_get(int n, gamepad_t *p) {
         // a button pressed and let go since the last call still counts once
         p->buttons |= s->latched;
         s->latched = 0;
+#if CVPAD_ANALOG
+        if (!p->analog) {                   // triggers that are buttons: all or nothing
+            p->lt = p->buttons & GP_ZL ? 255 : 0;
+            p->rt = p->buttons & GP_ZR ? 255 : 0;
+        }
+#endif
     }
     restore_interrupts(irq);
     return ok;

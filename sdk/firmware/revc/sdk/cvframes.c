@@ -43,12 +43,16 @@ static uint8_t list_ram[2][BANK] __attribute__((aligned(4)));   // the lists, pe
 #if defined(CVF_CTRL2) && !defined(CVF_SERVE2)
 #error "cvframes_controller2() needs cvframes_serve2(): controller 2 is cvfserve.S's"
 #endif
+#if defined(CVF_SPINNER) && !defined(CVF_CTRL2)
+#error "CVF_SPINNER needs CVF_CTRL2: cvframes_spinner() defines both"
+#endif
 
 #ifdef CVF_SERVE2
 // cvfserve.S's loop (cvplugin.cmake: cvframes_serve2()) and what it shares
 // with core 0, at the offsets it has for them. rep is the controllers'
 // reports by (address - $FF80) >> 4: controller 2's joystick, fires and
-// keypad (cvframes_controller2()), a spare, then controller 1's.
+// keypad (cvframes_controller2()), the spinner's count (cvframes_spinner()),
+// then controller 1's.
 typedef struct {
     const uint8_t *volatile ready, *volatile taken;
     volatile uint32_t frames;
@@ -218,6 +222,37 @@ void cvf_input2(uint8_t *joy, uint8_t *fire, uint8_t *key) {
 }
 #endif
 
+#ifdef CVF_SPINNER
+// The spinner (cvframes_spinner()): the kernel's count, reported at $FFB0+
+// as its low nibble (sv.rep[3]), at most 7 from the frame before. Each
+// sample adds the change since the last: 4 ms apart (the timer) a sample
+// sees at most one frame's change, however long the plugin's own loop takes.
+static int32_t spin;
+static uint8_t spin_nib;                    // the nibble the last sample saw (the kernel starts at 0)
+static repeating_timer_t spin_timer;
+
+static void spin_sample(void) {
+    const uint32_t irq = save_and_disable_interrupts();
+    const uint8_t n = sv.rep[3];
+    int d = (n - spin_nib) & 15;
+    if (d >= 8) d -= 16;                    // -8..7: the way it went
+    spin += d;
+    spin_nib = n;
+    restore_interrupts(irq);
+}
+
+static bool on_spin_timer(repeating_timer_t *t) {
+    (void)t;
+    spin_sample();
+    return true;
+}
+
+int32_t cvf_spinner(void) {
+    spin_sample();
+    return spin;
+}
+#endif
+
 bool cvf_waiting(void) { return f_ready != 0; }
 
 void cvf_bus_counts(uint32_t *unsel, uint32_t *early, uint32_t *unhdr) {
@@ -339,6 +374,9 @@ static bool titled;
 
 void cvf_task(uint32_t t) {
     if (leaving) return;                    // (the exit function calls it)
+#ifdef CVF_SPINNER
+    spin_sample();
+#endif
     watch(sio_hw->gpio_in, t);
     if (to_menu && !t_menu) {
         t_menu = t | 1;
@@ -398,4 +436,7 @@ void cvf_start(const cvf_config_t *c) {
     multicore_launch_core1(serve);
     ht_mark(HT_Y_BOOT, timer_hw->timerawl, HM_SERVE, 0);
     watch(sio_hw->gpio_in, time_us_32());   // drive the bus now if the console is on
+#ifdef CVF_SPINNER
+    add_repeating_timer_us(-4000, on_spin_timer, NULL, &spin_timer);
+#endif
 }

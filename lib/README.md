@@ -32,6 +32,9 @@ to the plugin's sources, or include it where its README says.
 | `tms9918/` | for a machine with the console's video chip (ColecoVision, MSX1, SG-1000): that machine's TMS9918A with its status byte, and its video RAM and registers copied to the console's a list at a time, healed after a misread | MIT |
 | `ay2sn/` | a machine's AY-3-8910, SCC or SN76489 played on the console's SN76489, worked out once a frame | MIT |
 | `dips/` | an arcade board's DIP switches on a settings page (keypad 3), by MAME's names, kept on the card as `<set>.dip` (`USES dips`); `tools/mkdips.py` makes the table from MAME; `dips_frame()` runs the page in the plugin's loop | MIT |
+| `poly/` | flat polygons filled into a canvas of colours, for a 3D picture drawn far to near | MIT |
+| `g2buf/` | a whole picture from a canvas shown in Graphics II without tearing: two name tables, a switch in the vertical blank | MIT |
+| `fix3d/` | fixed-point 3D: sines, a camera with no roll, points onto the screen, polygons cut at the near plane | MIT |
 
 The MAME cores came from the cart's arcade plugins (Time Pilot, Star
 Trek, Donkey Kong Jr., Robotron). Each was checked by building its

@@ -196,7 +196,8 @@ static inline unsigned mc_apply(unsigned held, unsigned masks, unsigned v) {
 // MAME: the console's picture and sound) and tools/listlevel.py (how loud).
 // A record a list, as test/host/host.c writes them: 'F' (the frame
 // kernel's), 1 if the plugin has CONTROLLER2 (the replay then answers the
-// kernel's reads of controller 2), 0 (the screen kernel's sequence), the list's length
+// kernel's reads of controller 2; 3 with SPINNER, which mc_list doesn't
+// write), 0 (the screen kernel's sequence), the list's length
 // (u16), the time in milliseconds (u24), 1 if the list runs back to back
 // with the next, then the list.
 //

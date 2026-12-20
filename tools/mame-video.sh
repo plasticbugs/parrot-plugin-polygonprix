@@ -9,6 +9,9 @@
 # ffmpeg makes OUT.mp4 from it: MAME's picture (280x216, the console's
 # 256x192 and its border) at 3x with nearest neighbour, so the pixels stay
 # square and sharp, 59.94 frames a second, H.264, yuv420p, no sound.
+# VIDEO_SOUND=1 records the sound too (MAME_WAV, tools/mame-replay.sh) and
+# puts it in the video as AAC: the console's sound chip, which a frame
+# plugin sends in its lists (a screen plugin's sound.bin beside lists.bin).
 #
 # The video starts with MAME (a second or so of the console starting) and
 # ends at SECONDS. Without SECONDS it ends a second after the last list.
@@ -51,10 +54,18 @@ fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/mame-video.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-PC_PACE=1 MAME_AVI=video.avi "$kit/tools/mame-replay.sh" "$lists" "$work" "$mame_secs" >/dev/null
+wav=
+[ "${VIDEO_SOUND:-0}" = 1 ] && wav=$work/sound.wav
+PC_PACE=1 MAME_AVI=video.avi MAME_WAV=$wav "$kit/tools/mame-replay.sh" "$lists" "$work" "$mame_secs" >/dev/null
 # (MAME writes the AVI in its snapshot folder)
 [ -f "$work/mame/video.avi" ] || { echo "mame-video: MAME recorded no video" >&2; exit 1; }
-ffmpeg -v error -y -i "$work/mame/video.avi" ${secs:+-t "$secs"} \
-    -vf 'scale=iw*3:ih*3:flags=neighbor,fps=60000/1001' \
-    -c:v libx264 -crf 18 -pix_fmt yuv420p -an "$video"
+if [ -n "$wav" ] && [ -f "$wav" ]; then
+    ffmpeg -v error -y -i "$work/mame/video.avi" -i "$wav" ${secs:+-t "$secs"} \
+        -vf 'scale=iw*3:ih*3:flags=neighbor,fps=60000/1001' \
+        -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest "$video"
+else
+    ffmpeg -v error -y -i "$work/mame/video.avi" ${secs:+-t "$secs"} \
+        -vf 'scale=iw*3:ih*3:flags=neighbor,fps=60000/1001' \
+        -c:v libx264 -crf 18 -pix_fmt yuv420p -an "$video"
+fi
 echo "mame-video: $video"

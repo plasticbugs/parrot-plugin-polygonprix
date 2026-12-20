@@ -113,6 +113,10 @@ test/run.sh myplugin
 tools/mame-video.sh "${TMPDIR:-/tmp}/parrotcart-test/myplugin/lists.bin" myplugin.mp4 30
 ```
 
+`VIDEO_SOUND=1` puts the sound in the video too, as MAME plays it from
+the lists (or, for a screen plugin, from `sound.bin` beside them):
+`VIDEO_SOUND=1 tools/mame-video.sh lists.bin myplugin.mp4 30`.
+
 The third argument cuts it after that many seconds. It needs ffmpeg as
 well as MAME and the BIOS.
 
