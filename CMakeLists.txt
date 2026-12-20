@@ -17,9 +17,10 @@ set(BUILD_EPOCH 1797724800)
 set(CMAKE_C_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 
-add_executable(polygon_prix src/main.c)
-parrotcart_frames(polygon_prix CONTROLLER2)   # a whole picture every TV frame: the frame kernel,
-                                  # reading the console's controller 2 too (cvf_input2)
+add_executable(polygon_prix src/main.c src/game.c src/track.c src/car.c src/draw.c src/hud.c src/sound.c
+               lib/poly/poly.c lib/g2buf/g2buf.c lib/fix3d/fix3d.c)
+parrotcart_frames(polygon_prix SPINNER)       # the frame kernel, with controller 2 (the Driving
+                                              # Module's gears) and the spinner on port 1
 
 # The features (docs/features.md). Each one links its code, sets up the
 # USB port with only what it needs, and puts its flag in the .CVP's USES:
@@ -30,7 +31,7 @@ parrotcart_frames(polygon_prix CONTROLLER2)   # a whole picture every TV frame: 
 #   CARD                          the card: files and saves (a plugin with
 #                                 OPENS needs it to read its file)
 # To add one later, add its word here and its code to src/main.c.
-cvcart_features(polygon_prix PADS)
+cvcart_features(polygon_prix PADS ANALOG)     # USB pads, with their triggers' travel
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.

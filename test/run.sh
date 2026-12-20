@@ -328,13 +328,22 @@ b2b_fails() {
 # run's folder, add what your plugin's log must show, as grep -E patterns:
 # its note ('note "Saved"'), PSG bytes ('psg 9F'), MIDI ('midi 90 3C'). A
 # pattern that starts with ! must not show ('!psg.* F0').
+libs="--src ../lib/poly/poly.c --src ../lib/g2buf/g2buf.c --src ../lib/fix3d/fix3d.c"
 if wanted racer; then
-    PC_END=3000 PC_SCRIPT="500:joy=up+fire 900:joy= 1200:key=5 1500:key= 2000:joy=fire2 2300:joy= 2400:joy2=left+fire 2600:joy2= 2700:key2=3 2900:key2=" \
-        run racer "$kit/src" 'back to the menu'
+    # the pages, then a race on the hand controller: the throttle, the
+    # stick's steering, the four views, a gear change and a pause; a spinner
+    # (the Driving Module's wheel) and controller 2's gears; then the menu's
+    # combo
+    # shellcheck disable=SC2086
+    PC_END=40000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1900:joy=fire 2000:joy= 6000:joy=fire 9000:joy=fire+right 9400:joy=fire 11000:key=1 11100:key= 13000:key=3 13100:key= 15000:key=4 15100:key= 17000:key=2 17100:key= 18000:key=# 18100:key= 19000:key=# 19100:key= 20000:joy=fire+left 20300:joy=fire 21000:spin=6 21600:spin=-6 22500:joy2=up 22600:joy2= 24000:joy= 25000:snap=race 30000:joy=fire+fire2 30000:key=* 33000:joy= 33000:key=" \
+        run racer "$kit/src" $libs 'back to the menu'
 fi
 if wanted racer-usb; then
-    PC_END=4000 PC_SCRIPT="2000:pad=south+l 2100:lstick=1500,-900 2200:rstick=-2048,2047 2400:pad=east+up 3800:snap=usb" \
-        run racer-usb "$kit/src" 'usb: the port is a host' 'back to the menu'
+    # a USB pad: its stick steers, the right trigger is the throttle, part
+    # way then all the way, the left one the brake, R a gear
+    # shellcheck disable=SC2086
+    PC_END=30000 PC_SCRIPT="300:pad=off 800:pad=south 900:pad= 1400:pad=south 1500:pad= 1900:pad=south 2000:pad= 6000:rtrig=140 9000:lstick=1200,0 9500:lstick=0,0 12000:rtrig=255 15000:pad=r 15100:pad= 17000:rtrig=0 17000:ltrig=200 18000:ltrig=0 18000:rtrig=255 20000:snap=usb 25000:rtrig=0 25000:pad=minus+plus 28000:pad=" \
+        run racer-usb "$kit/src" $libs 'usb: the port is a host' 'back to the menu'
 fi
 # ---- the examples ----
 # (left out with examples/: tools/new-plugin.py --examples keeps them)

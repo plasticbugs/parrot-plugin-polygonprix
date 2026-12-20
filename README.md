@@ -1,16 +1,32 @@
 # Polygon Prix
 
-A 3D racing game: three courses, four views, a field of rivals.
+A 3D racing game for the ColecoVision: open-wheel cars, a field of
+rivals, four views and a clock that checkpoints add time to.
+
+This is a test build. The beginner course, Meadow Ring, is ready. The
+other two courses, records and the attract mode come later.
 
 ## Controls
 
-- Stick, fire buttons and keypad: shown on the TV and counted as you press them
-- A USB game pad: works like the console's controller. The d-pad or left stick is the stick, B and A are the fire buttons, and X and Y are the keypad's \* and #. Its buttons and sticks show on the TV.
-- RESET, or both fire buttons and \* held for 2 seconds (Select and Start on a USB pad): back to the cart's menu
+- Hand controller: the stick steers, the left fire button is the
+  throttle and the right one the brake. With manual gears, push the stick
+  up or down to change gear. Keys 1 to 4 pick the view, and # pauses.
+- Super Action Controller: the speed roller steers, the yellow and orange
+  buttons are the throttle and the brake, and the purple and blue buttons
+  change gear.
+- Driving Module: the wheel steers and the pedal is the throttle. Change
+  gear with the stick of the controller in port 2.
+- Roller Controller: the ball steers.
+- A USB game pad: the left stick steers, the right trigger is the
+  throttle and the left one the brake (A and B do the same). L and R change
+  gear, Y changes the view and Start pauses.
+- RESET, or both fire buttons and \* held for 2 seconds (Select and Start
+  on a USB pad): back to the cart's menu.
 
 ## What it needs
 
-- For game pads, you need a powered USB hub between them and the cart, because the cart can't power them.
+- A ColecoVision. No Super Game Module needed.
+- For a USB pad, a powered USB hub between it and the cart.
 
 ## Credits
 
@@ -18,24 +34,17 @@ A 3D racing game: three courses, four views, a field of rivals.
 - TinyUSB, by Ha Thach and contributors, MIT: <https://github.com/hathach/tinyusb>
 - Raspberry Pi Pico SDK, BSD 3-Clause: <https://github.com/raspberrypi/pico-sdk>
 
-Source: put your repository's address here.
-
 ## License
 
 MIT. See LICENSE. THIRD-PARTY.md lists the parts that came from other projects.
 
 ## Building
 
-Your code is in `src/main.c`, where it says YOUR CODE. To build `build/RACER.CVP`:
-
 ```sh
-cmake -B build -G Ninja \
-  -DPICO_SDK_PATH=$HOME/pico-sdk
+cmake -B build -G Ninja -DPICO_SDK_PATH=$HOME/pico-sdk
 ninja -C build
 ```
 
-- docs/getting-started.md: installing the tools, and using the card
-- docs/features.md: the features and how to use them
-- docs/testing.md: `test/run.sh racer racer-usb` tries it on a model of the console
-- docs/simulator.md: `sim/run.sh src` plays it in a window, with sound and controls
-- docs/release-checklist.md: what to check before you tag a release
+That makes `build/RACER.CVP`. `test/run.sh racer racer-usb` tries it on
+a model of the console, and `test/bench.c` says how to time it with
+tools/armcount.
