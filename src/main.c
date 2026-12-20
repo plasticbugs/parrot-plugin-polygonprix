@@ -33,12 +33,10 @@ static void read_inputs(inputs_t *in) {
     cvf_input(&joy, &fire, &key);
     in->held = bits(joy, fire);
     in->key = (int8_t)cvin_decode_key(key);
-#ifdef CVIN_SAC_PURPLE
     // the Super Action Controller's purple and blue buttons: gears
     const int sac = cvin_sac_button(key);
     in->shift_down = sac == CVIN_SAC_PURPLE;
     in->shift_up = sac == CVIN_SAC_BLUE;
-#endif
     cvf_input2(&joy, &fire, &key);
     in->held2 = bits(joy, fire);
     in->key2 = (int8_t)cvin_decode_key(key);

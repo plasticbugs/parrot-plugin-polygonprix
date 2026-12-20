@@ -45,6 +45,6 @@ cmake -B build -G Ninja -DPICO_SDK_PATH=$HOME/pico-sdk
 ninja -C build
 ```
 
-That makes `build/RACER.CVP`. `test/run.sh racer racer-usb` tries it on
+That makes `build/RACER.CVP`. `test/run.sh racer racer-sac racer-usb` tries it on
 a model of the console, and `test/bench.c` says how to time it with
 tools/armcount.

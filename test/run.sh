@@ -338,6 +338,12 @@ if wanted racer; then
     PC_END=40000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1900:joy=fire 2000:joy= 6000:joy=fire 9000:joy=fire+right 9400:joy=fire 11000:key=1 11100:key= 13000:key=3 13100:key= 15000:key=4 15100:key= 17000:key=2 17100:key= 18000:key=# 18100:key= 19000:key=# 19100:key= 20000:joy=fire+left 20300:joy=fire 21000:spin=6 21600:spin=-6 22500:joy2=up 22600:joy2= 24000:joy= 25000:snap=race 30000:joy=fire+fire2 30000:key=* 33000:joy= 33000:key=" \
         run racer "$kit/src" $libs 'back to the menu'
 fi
+if wanted racer-sac; then
+    # manual gears on a Super Action Controller: its speed roller (the
+    # spinner) steers, yellow is the throttle, blue and purple change gear
+    PC_END=16000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1700:joy=down 1800:joy= 1900:joy=fire 2000:joy= 6000:joy=fire 8500:key=blue 8600:key= 9000:key=blue 9100:key= 10000:spin=4 10100:spin=4 10500:spin=-4 10600:spin=-4 11000:key=purple 11100:key= 12000:snap=sac" \
+        run racer-sac "$kit/src" $libs 'note "Polygon Prix"'
+fi
 if wanted racer-usb; then
     # a USB pad: its stick steers, the right trigger is the throttle, part
     # way then all the way, the left one the brake, R a gear
