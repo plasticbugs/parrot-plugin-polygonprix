@@ -388,11 +388,20 @@ static void draw_object(poly_canvas *pc, const fx3_cam *fc, const obj_t *o, cons
     draw_model(pc, fc, &pl, m->parts, m->n, false);
 }
 
-static void draw_car(poly_canvas *pc, const fx3_cam *fc, const car_t *c) {
+// A car in full only when it's one of the nearest few and close; the
+// rest as three boxes, and none past CAR_REACH: the field is big, and the
+// pictures' bytes are what limit them
+#ifndef CARS_FULL
+#define CARS_FULL 4
+#endif
+#ifndef CAR_REACH
+#define CAR_REACH (240 * M)
+#endif
+static void draw_car(poly_canvas *pc, const fx3_cam *fc, const car_t *c, bool full) {
     const fx3_v at = {c->x, c->y, c->z};
     const fx3_v t = fx3_to_cam(fc, at);
-    if (t.z < 3 * M || t.z > 320 * M) return;         // (one beside the camera would be cut up by the near plane)
-    draw_car_model(pc, fc, at, (uint16_t)(c->head >> 16), c->colour, c->trim, t.z > 110 * M ? 0 : 1);
+    if (t.z < 3 * M || t.z > CAR_REACH) return;       // (one beside the camera would be cut up by the near plane)
+    draw_car_model(pc, fc, at, (uint16_t)(c->head >> 16), c->colour, c->trim, full && t.z <= 110 * M ? 1 : 0);
 }
 
 void draw_world(poly_canvas *pc, const camera_t *cam, const car_t *player) {
@@ -432,7 +441,18 @@ void draw_world(poly_canvas *pc, const camera_t *cam, const car_t *player) {
     }
     // which strip each car is drawn after: the one its back is on
     int car_seg[CARS_MAX];
-    for (int i = 0; i < ncars; i++) car_seg[i] = seg_at(cars[i].s - 24 * M / 10);
+    bool full[CARS_MAX];
+    int32_t far[CARS_MAX];
+    for (int i = 0; i < ncars; i++) {
+        car_seg[i] = seg_at(cars[i].s - 24 * M / 10);
+        const int32_t dx = (cars[i].x - eye.x) / M, dz = (cars[i].z - eye.z) / M;
+        far[i] = dx * dx + dz * dz;
+    }
+    for (int i = 0; i < ncars; i++) {
+        int nearer = 0;
+        for (int j = 0; j < ncars; j++) nearer += far[j] < far[i] || (far[j] == far[i] && j < i);
+        full[i] = nearer < (cam->view >= VIEW_HIGH ? CARS_FULL / 2 : CARS_FULL);    // (cars are small from up high)
+    }
     // far to near
     for (int j = count - 2; j >= 0; j--) {
         const section_t *a = &sec[j + 1], *b = &sec[j];
@@ -445,7 +465,7 @@ void draw_world(poly_canvas *pc, const camera_t *cam, const car_t *player) {
         for (int i = 0; i < ncars; i++) {
             if (cam->view == VIEW_COCKPIT && i == 0) continue;
             const int rel = ((car_seg[i] - b->seg) % n + n) % n;
-            if (rel < steps[j]) draw_car(pc, &fc, &cars[i]);
+            if (rel < steps[j]) draw_car(pc, &fc, &cars[i], full[i]);
         }
     }
     if (cam->view == VIEW_COCKPIT) {

@@ -11,7 +11,7 @@
 #include "g2buf/g2buf.h"
 #include "game.h"
 
-#define RIVALS 5                                // phase 1: a few rivals
+#define RIVALS 11                               // a field of twelve, the player at the back
 #define PIC_FRAMES 2                            // a picture every 2 TV frames: 30 a second
 // the kernel's frame start with controller 2 and the spinner, and the time
 // each list keeps for the spinner's steps (cvframes.h: CVF_SPIN_*)
@@ -36,7 +36,7 @@ static uint32_t race_frames, lap_start, best_lap;
 static uint32_t lap_times[8];
 static int laps_done;
 static int32_t maxp;
-static char msg[2][24];
+static char msg[1][32];
 static int msg_frames;
 static uint8_t msg_colour;
 static int wrong_frames;
@@ -51,9 +51,15 @@ static void go(int st) {
     state_frames = 0;
 }
 
+// a notice in the band at the bottom of the screen: one short line,
+// NOTICE_FRAMES long, steady (nothing over the road while you drive)
+#define NOTICE_FRAMES 90
 static void say(const char *a, const char *b, int frames, uint8_t colour) {
-    snprintf(msg[0], sizeof msg[0], "%s", a);
-    snprintf(msg[1], sizeof msg[1], "%s", b ? b : "");
+    size_t n = 0;
+    const char *parts[3] = {a, b && *b ? "  " : "", b ? b : ""};
+    for (int k = 0; k < 3; k++)
+        for (const char *q = parts[k]; *q && n < sizeof msg[0] - 1; q++) msg[0][n++] = *q;
+    msg[0][n] = 0;
     msg_frames = frames;
     msg_colour = colour;
 }
@@ -121,7 +127,7 @@ static void controls(const inputs_t *in, events_t *e) {
         if (in->spin) {
             wheel += in->spin * 2600;
             wheel_still = 0;
-        } else if (++wheel_still > 12) wheel -= wheel / 24;     // a free wheel drifts back to the middle
+        } else if (++wheel_still > 30) wheel -= wheel / 48;     // a wheel let go drifts back to the middle, slowly
         if (wheel > 32767) wheel = 32767;
         if (wheel < -32767) wheel = -32767;
     }
@@ -172,7 +178,7 @@ static void lap_done(int k) {
     if (k - 1 < 8) lap_times[k - 1] = t;
     if (!best_lap || t < best_lap) best_lap = t;
     laps_done = k;
-    char s[16], b[24];
+    char s[16], b[32];
     fmt_time(s, t);
     if (k >= course.info->laps) {
         cars[0].finished = true;
@@ -183,13 +189,18 @@ static void lap_done(int k) {
         return;
     }
     time_left += course.info->check_time[1] * HZ;
-    snprintf(b, sizeof b, "LAP %s", s);
+    const bool best = k > 1 && t == best_lap;
+    snprintf(b, sizeof b, "%s %s", best ? "BEST LAP" : "LAP", s);
+    char more[16];
+    snprintf(more, sizeof more, "+%d SEC", course.info->check_time[1]);
     if (k == course.info->laps - 1) {
         sound_jingle(JINGLE_FINAL);
-        say("FINAL LAP", b, 150, 9);
+        char f[32];
+        snprintf(f, sizeof f, "FINAL LAP  %s", s);
+        say(f, more, NOTICE_FRAMES, 11);
     } else {
         sound_jingle(JINGLE_LAP);
-        say(b, "", 120, 15);
+        say(b, more, NOTICE_FRAMES, best ? 7 : 15);
     }
 }
 
@@ -209,7 +220,7 @@ static void progress_events(void) {
             char b[24];
             snprintf(b, sizeof b, "+%d SEC", course.info->check_time[0]);
             sound_jingle(JINGLE_CHECK);
-            say("CHECKPOINT", b, 120, 11);
+            say("CHECKPOINT", b, NOTICE_FRAMES, 11);
         }
     }
     maxp = prog;
@@ -250,7 +261,7 @@ static void race_step(const events_t *e) {
         if (time_left > 0) time_left--;
         if (time_left == 0) {
             sound_jingle(JINGLE_OVER);
-            say("TIME OVER", "", 400, 9);
+            msg_frames = 0;                     // (TIME OVER has its page, below)
             go(ST_TIMEOVER);
         }
         // going the wrong way
@@ -306,25 +317,32 @@ static void lights(uint8_t *pix, bool go_now) {
 }
 
 static void message(uint8_t *pix) {
+    // not driving: the pause and TIME OVER in the middle
     if (paused) {
         panel(pix, 10, 9, 12, 3, 1);
         text2(pix, 11, 9, "PAUSE", 15, 1);
         text(pix, 11, 11, "# TO GO ON", 14, 1);
         return;
     }
-    if (wrong_frames > 45 && (frame & 32)) {
-        panel(pix, 7, 6, 18, 2, 1);
-        text2(pix, 7, 6, "WRONG WAY", 9, 1);
+    if (state == ST_TIMEOVER) {
+        panel(pix, 6, 9, 20, 2, 1);
+        text2(pix, 7, 9, "TIME OVER", 9, 1);
+        return;
     }
-    if (msg_frames <= 0) return;
-    const int w1 = (int)strlen(msg[0]), w2 = (int)strlen(msg[1]);
-    const bool big = w1 <= 13;
-    const int cols1 = big ? 2 * w1 : w1, cols = cols1 > w2 ? cols1 : w2;
-    const int c0 = 16 - (cols + 2) / 2;
-    panel(pix, c0, 9, cols + 2, big ? 3 + (w2 ? 1 : 0) : 2 + (w2 ? 1 : 0), 1);
-    if (big) text2(pix, 16 - cols1 / 2, 9, msg[0], msg_colour, 1);
-    else text(pix, 16 - w1 / 2, 9, msg[0], msg_colour, 1);
-    if (w2) text(pix, 16 - w2 / 2, big ? 11 : 10, msg[1], 15, 1);
+    // driving: one line at the bottom, on the last row of cells
+    const char *line = 0;
+    uint8_t col = 15;
+    if (wrong_frames > 45) {
+        line = "WRONG WAY";
+        col = 9;
+    } else if (msg_frames > 0) {
+        line = msg[0];
+        col = msg_colour;
+    }
+    if (!line) return;
+    const int w = (int)strlen(line), c0 = 16 - (w + 2) / 2;
+    panel(pix, c0, 23, w + 2, 1, 1);
+    text(pix, c0 + 1, 23, line, col, 1);
 }
 
 static void draw_race(uint8_t *pix) {
@@ -334,7 +352,9 @@ static void draw_race(uint8_t *pix) {
     hud(pix);
     if (state == ST_COUNT) lights(pix, false);
     else if (state == ST_RACE && race_frames < 50 && laps_done == 0) lights(pix, true);
+#ifndef NO_NOTICES
     message(pix);
+#endif
 }
 
 static void draw_title(uint8_t *pix) {
@@ -398,14 +418,14 @@ static void draw_results(uint8_t *pix) {
             if (c->place != place) continue;
             if (c->finished) fmt_time(t, c->finish_frames);
             else snprintf(t, sizeof t, "--'--.--");
-            if (i == 0) snprintf(s, sizeof s, "%d  YOU     %s", place, t);
-            else snprintf(s, sizeof s, "%d  CAR %-2d  %s", place, c->number, t);
-            text(pix, 5, 4 + place, s, (uint8_t)(i == 0 ? 11 : 15), 1);
+            if (i == 0) snprintf(s, sizeof s, "%2d  YOU     %s", place, t);
+            else snprintf(s, sizeof s, "%2d  CAR %-2d  %s", place, c->number, t);
+            text(pix, 4, 3 + place, s, (uint8_t)(i == 0 ? 11 : 15), 1);
         }
-    for (int k = 0; k < laps_done && k < 8; k++) {
+    for (int k = 0; k < laps_done && k < 5; k++) {
         fmt_time(t, lap_times[k]);
         snprintf(s, sizeof s, "LAP %d  %s", k + 1, t);
-        text(pix, 5, 13 + k, s, (uint8_t)(lap_times[k] == best_lap ? 7 : 14), 1);
+        text(pix, 8, 16 + k, s, (uint8_t)(lap_times[k] == best_lap ? 7 : 14), 1);
     }
     if ((frame / 32) & 1) text(pix, 10, 22, "PUSH  FIRE", 15, 1);
 }
@@ -491,7 +511,18 @@ void game_frame(const inputs_t *in, int steps, uint8_t *list, size_t *len) {
     }
     game_stats.frames++;
     const bool racing = state == ST_COUNT || state == ST_RACE || state == ST_FINISHED || state == ST_TIMEOVER;
+#ifdef RACER_ENGINE_TEST
+    // the engine alone, for a recording: 3 s at idle, in the middle of the
+    // revs and high, then runs up through them
+    (void)racing;
+    static car_t probe;
+    const uint32_t t = game_stats.frames;
+    probe.rpm = t < 180 ? 2600 : t < 360 ? 7000 : t < 540 ? 12000 : 2600 + (int32_t)((t - 540) % 240) * 40;
+    probe.surface = 0;
+    sound_step(&probe, 0, true);
+#else
     sound_step(racing ? &cars[0] : 0, racing ? nearest_rival() : 0, racing && !paused);
+#endif
     size_t n = 0;
     uint32_t cost = START_T;
     // a steady rate: a picture goes on the TV PIC_FRAMES lists after the
@@ -509,6 +540,7 @@ void game_frame(const inputs_t *in, int steps, uint8_t *list, size_t *len) {
         sent_at = frame;
         game_stats.pictures++;
         game_stats.bytes += g2.now.bytes;
+        if (game_stats.pictures > 3 && g2.now.bytes > game_stats.bytes_max) game_stats.bytes_max = g2.now.bytes;   // (not the first, all new)
         game_stats.overflow += g2.now.overflow;
         g2.hold = true;
     }

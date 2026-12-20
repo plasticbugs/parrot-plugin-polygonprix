@@ -22,6 +22,35 @@ static const int32_t gear_acc[GEARS] = {   // peak m/s/s, Q16
     (int32_t)(3.9 * Q16)};
 #define REDLINE 12500
 #define WHEELBASE 3                             // metres
+#ifndef FULL_LOCK_A
+#define FULL_LOCK_A 31                          // m/s/s a full turn of the wheel asks for at speed
+#endif
+#ifndef ASSIST
+#define ASSIST 45                               // % of the road's turn given when steering into it
+#endif
+#ifndef SKILL_TOP
+#define SKILL_TOP 990                           // the fastest rival's pace, per mille of the speed table
+#endif
+#ifndef SKILL_STEP
+#define SKILL_STEP 20                           // each one after a little slower
+#endif
+// the rubber band: no pull within BAND_NEAR m of the player, then up to
+// BAND_EASE % slower ahead or BAND_PUSH % faster behind, BAND_FAR m on
+#ifndef BAND_NEAR
+#define BAND_NEAR 20
+#endif
+#ifndef BAND_FAR
+#define BAND_FAR 180
+#endif
+#ifndef BAND_EASE
+#define BAND_EASE 25
+#endif
+#ifndef BAND_PUSH
+#define BAND_PUSH 8
+#endif
+#ifndef STEER_RATE
+#define STEER_RATE 3600                         // how fast a stick's push turns the wheel, a frame (Q15)
+#endif
 
 int32_t car_kmh(const car_t *c) { return (int32_t)((int64_t)c->v * 3600 / 1000 / M); }
 
@@ -65,8 +94,9 @@ static void track_progress(car_t *c, int32_t old_s) {
 }
 
 void cars_grid(int rivals) {
-    static const uint8_t liveries[][2] = {{4, 15}, {11, 1}, {2, 15}, {13, 15}, {15, 4}, {7, 4}, {10, 1}};
-    static const uint8_t numbers[] = {3, 11, 7, 22, 5, 16, 9};
+    static const uint8_t liveries[][2] = {{4, 15}, {11, 1}, {2, 15}, {13, 15}, {15, 4}, {7, 4},
+                                          {10, 1}, {5, 1},  {6, 15}, {3, 1},   {1, 11}, {12, 15}};
+    static const uint8_t numbers[] = {3, 11, 7, 22, 5, 16, 9, 14, 27, 4, 18, 31};
     memset(cars, 0, sizeof cars);
     ncars = rivals + 1;
     for (int k = 0; k < ncars; k++) {
@@ -86,10 +116,11 @@ void cars_grid(int rivals) {
         if (c != &cars[0]) {
             const int r = (int)(c - cars) - 1;
             c->ai = true;
-            c->colour = liveries[r % 7][0];
-            c->trim = liveries[r % 7][1];
-            c->number = numbers[r % 7];
-            c->skill = (uint16_t)(4096 * (970 - 15 * r) / 1000);
+            c->colour = liveries[r % 12][0];
+            c->trim = liveries[r % 12][1];
+            c->number = numbers[r % 12];
+            // the pace: the front of the grid the quickest, the field close
+            c->skill = (uint16_t)(4096 * (SKILL_TOP - SKILL_STEP * r) / 1000);
             c->want_d = c->d;
         } else {
             c->colour = 8;
@@ -99,8 +130,14 @@ void cars_grid(int rivals) {
     }
 }
 
+// what the tyres hold before they slide, m/s/s: arcade grip on the road
+// and kerbs, so a full turn of the wheel (at most FULL_LOCK_A) never
+// slides there; much less on sand and grass
+#ifndef GRIP_ROAD
+#define GRIP_ROAD 38
+#endif
 static int32_t grip_of(int surface) {
-    static const int32_t g[4] = {26 * Q16, 22 * Q16, 9 * Q16, 11 * Q16};
+    static const int32_t g[4] = {GRIP_ROAD * Q16, (GRIP_ROAD - 5) * Q16, 15 * Q16, 17 * Q16};
     return g[surface];
 }
 
@@ -168,8 +205,8 @@ void car_drive(car_t *c, const drive_t *in, bool manual) {
     if (in->steer_abs) {
         c->steer = (int16_t)((c->steer + in->steer) / 2);
     } else {
-        const int32_t rate = 2700 - (int32_t)((int64_t)c->v * 1300 / KMH(300));
-        const int32_t back = 4200;
+        const int32_t rate = STEER_RATE - (int32_t)((int64_t)c->v * 1300 / KMH(300));
+        const int32_t back = 5200;
         int32_t s = c->steer, t = in->steer;
         if (t == 0) s = s > back ? s - back : s < -back ? s + back : 0;
         else if (t > s) s = s + rate > t ? t : s + rate;
@@ -193,12 +230,25 @@ void car_drive(car_t *c, const drive_t *in, bool manual) {
     c->v = nv;
     // the turn the wheel asks for, and what the tyres give
     const int32_t grip = grip_of(c->surface);
-    int64_t dmax = (int64_t)98 * Q16 * Q16 / ((int64_t)c->v * c->v + Q16);      // rad, Q16
+    // the wheel's angle at full lock: less at speed, so a full turn of the
+    // wheel asks the tyres for FULL_LOCK_A m/s/s at any speed (a wide
+    // turn at 300, a tight one at 100)
+    int64_t dmax = (int64_t)FULL_LOCK_A * WHEELBASE * Q16 * Q16 / ((int64_t)c->v * c->v + Q16);   // rad, Q16
     if (dmax > 27525) dmax = 27525;                                             // 0.42 rad
     const int64_t delta = dmax * c->steer / 32767;
     const int64_t w_dem = (int64_t)c->v * delta / (M * WHEELBASE);              // rad/s, Q16
     const int64_t a_dem = (int64_t)c->v * (w_dem < 0 ? -w_dem : w_dem) / M;    // m/s/s, Q16
     int64_t w_v = w_dem, w_h = w_dem;
+    // the cornering help: steering into a bend, the car also turns with the
+    // road by part of its turn (more the further the wheel is turned), for
+    // free: the tyres don't pay for it
+    const int32_t rc = course.seg[c->seg].curve;
+    int64_t w_help = 0;
+    if (!c->spin && c->surface <= 1 && (int64_t)rc * c->steer > 0) {
+        const int32_t as = c->steer < 0 ? -c->steer : c->steer;
+        const int64_t w_road = (int64_t)rc * c->v * 6283 / (4 * 256 * 1000);   // the road's turn, rad/s Q16
+        w_help = w_road * ASSIST / 100 * (as > 20000 ? 20000 : as) / 20000;
+    }
     int32_t beta = (int32_t)(c->head - c->vdir);
     if (c->spin) {
         c->head += (uint32_t)((int64_t)c->spin_rate * 130000);
@@ -223,8 +273,8 @@ void car_drive(car_t *c, const drive_t *in, bool manual) {
         c->slide = c->slide > 24 ? c->slide - 24 : 0;
     }
     if (!c->spin) {
-        c->head += (uint32_t)(w_h * 17384 / 100);
-        c->vdir += (uint32_t)(w_v * 17384 / 100);
+        c->head += (uint32_t)((w_h + w_help) * 17384 / 100);
+        c->vdir += (uint32_t)((w_v + w_help) * 17384 / 100);
         beta = (int32_t)(c->head - c->vdir);
         const int32_t ab = beta < 0 ? -beta : beta;
         // a slide scrubs speed, and a wild one becomes a spin
@@ -256,12 +306,19 @@ void car_ai(car_t *c, const car_t *player) {
     // its pace: the course's speed for the turn ahead, its skill, and a
     // rubber band to the player
     int32_t vt = (int32_t)((int64_t)g->vmax * M * c->skill / 4096);
+    // The rubber band: a rival well ahead of the player eases off, one well
+    // behind pushes on, so a player who drives badly still has cars near
+    // to race, and one who drives well still pulls away (the push is less
+    // than a good lap's margin). Its place is still where it really is.
     const int32_t gap = (c->progress - player->progress) / M;   // metres ahead of the player
     int band = 4096;
-    if (gap > 150) band = 3830;
-    else if (gap > 40) band = 4096 - (gap - 40) * 266 / 110;
-    else if (gap < -120) band = 4260;
-    else if (gap < -40) band = 4096 + (-gap - 40) * 164 / 80;
+    if (gap > BAND_NEAR) {
+        const int32_t g2 = gap - BAND_NEAR > BAND_FAR ? BAND_FAR : gap - BAND_NEAR;
+        band = 4096 - g2 * (4096 * BAND_EASE / 100) / BAND_FAR;
+    } else if (gap < -BAND_NEAR) {
+        const int32_t g2 = -gap - BAND_NEAR > BAND_FAR ? BAND_FAR : -gap - BAND_NEAR;
+        band = 4096 + g2 * (4096 * BAND_PUSH / 100) / BAND_FAR;
+    }
     if (c->finished) band = 3300;
     vt = (int32_t)((int64_t)vt * band / 4096);
     const int32_t ad = c->d < 0 ? -c->d : c->d;
@@ -300,7 +357,7 @@ void car_ai(car_t *c, const car_t *player) {
         if (c->v + dv > vt) dv = vt - c->v;
         c->v += dv;
     } else {
-        int32_t dv = 12 * M / HZ;
+        int32_t dv = (RIVAL_BRAKE + 2) * M / HZ;
         if (c->v - dv < vt) dv = c->v - vt;
         c->v -= dv;
     }

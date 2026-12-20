@@ -93,11 +93,19 @@ static inline int32_t s_diff(int32_t b, int32_t a) {
     return d;
 }
 #define HALF(sg) ((int32_t)(sg)->half * (M / 8))
+// the rivals' pace: how hard they corner and brake (m/s/s), for the speed
+// table (seg_t's vmax)
+#ifndef RIVAL_A
+#define RIVAL_A 30
+#endif
+#ifndef RIVAL_BRAKE
+#define RIVAL_BRAKE 12
+#endif
 #define RUNOFF (9 * M)                          // from the road's edge to the barrier
 #define KERB (1 * M + M / 4)
 
 // ---- the cars (car.c) -------------------------------------------------------------------
-#define CARS_MAX 8
+#define CARS_MAX 12
 #define GEARS 6
 
 typedef struct {
@@ -202,6 +210,7 @@ typedef struct {
 typedef struct {
     uint32_t frames, pictures, slips, bytes, overflow;
     uint32_t latency_frames_sum, latency_count;
+    uint32_t bytes_max;                         // the most bytes one picture needed, after the first few
 } game_stats_t;
 extern game_stats_t game_stats;
 

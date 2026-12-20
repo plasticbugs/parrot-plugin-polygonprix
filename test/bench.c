@@ -3,15 +3,15 @@
 //
 // test/bench.c -- what a race costs the cart, for tools/armcount: the game
 // as the cart runs it (game_frame(): the steps, a picture every other
-// frame, the list), the car driven by its autopilot round the beginner
-// course with the five rivals, in one view. Build a view with -DVIEW=n
-// (0 cockpit, 1 low, 2 high, 3 far):
+// frame, the list), the car driven by its autopilot with the full field,
+// in one view on one course. Build a view with -DVIEW=n (0 cockpit, 1 low,
+// 2 high, 3 far) and a course with -DCOURSE=n (0 the first):
 //
 //   tools/armcount/build.sh /tmp/racer1.elf test/bench.c src/game.c src/track.c src/car.c \
 //       src/draw.c src/hud.c src/sound.c lib/poly/poly.c lib/g2buf/g2buf.c lib/fix3d/fix3d.c \
 //       -- -O3 -Isrc -Isdk/firmware/revc/midihello -DVIEW=1
 //   ~/armcount-venv/bin/python3 tools/armcount/armcount.py /tmp/racer1.elf --lists 1800 --from 2 \
-//       --print pictures --print slips --print bytes --print overflow --profile
+//       --print pictures --print slips --print bytes --print bytes_max --print overflow --profile
 #include <stdint.h>
 #include <string.h>
 
@@ -21,9 +21,12 @@
 #ifndef VIEW
 #define VIEW 1
 #endif
+#ifndef COURSE
+#define COURSE 0
+#endif
 
 uint8_t bench_data[4];
-uint32_t pictures, slips, bytes, overflow, list_bytes_max;
+uint32_t pictures, slips, bytes, bytes_max, overflow, list_bytes_max;
 
 static uint8_t list[4096];
 
@@ -44,7 +47,7 @@ void __attribute__((noinline)) bench_mark(void) { __asm volatile("" ::: "memory"
 int main(void) {
     bench_load(bench_data, sizeof bench_data);
     game_init();
-    game_quick_race(0, VIEW, true);
+    game_quick_race(COURSE, VIEW, true);
     inputs_t in;
     memset(&in, 0, sizeof in);
     in.key = in.key2 = -1;
@@ -56,6 +59,7 @@ int main(void) {
         pictures = game_stats.pictures;
         slips = game_stats.slips;
         bytes = game_stats.bytes;
+        bytes_max = game_stats.bytes_max;
         overflow = game_stats.overflow;
         bench_mark();
     }

@@ -27,7 +27,7 @@ static const piece_t meadow[] = {
 };
 
 static const course_info_t infos[] = {
-    {"MEADOW RING", 5, 50, {30, 30, 0}, 5, 2, 4},
+    {"MEADOW RING", 5, 50, {22, 22, 0}, 5, 2, 4},
     {"HARBOUR CITY", 5, 50, {24, 24, 0}, 7, 12, 4},
     {"SUMMIT PASS", 5, 50, {22, 22, 0}, 5, 12, 14},
 };
@@ -185,15 +185,16 @@ void course_build(int which) {
         course.seg[i].line = (int8_t)line;
     }
     // the speed a rival takes each point: what the grip allows in the
-    // turn (2.3 g), then braking back from each turn at 10 m/s/s
+    // turn (RIVAL_A m/s/s across), then braking back from each turn at
+    // RIVAL_BRAKE m/s/s
     int32_t v[SEG_MAX];
     for (int i = 0; i < n; i++) {
         int c = course.seg[i].curve < 0 ? -course.seg[i].curve : course.seg[i].curve;
         int32_t vm = 82 * 16;                               // 1/16 m/s
         if (c > 0) {
-            // r = 4 m / (c * 2 pi / 65536); v = sqrt(23 r)
+            // r = 4 m / (c * 2 pi / 65536); v = sqrt(a r)
             const int64_t r256 = (int64_t)4 * 65536 * 256 / ((int64_t)c * 6283 / 1000);
-            const int32_t vv = (int32_t)fx3_isqrt((uint64_t)(23 * r256));
+            const int32_t vv = (int32_t)fx3_isqrt((uint64_t)(RIVAL_A * r256));
             if (vv < vm) vm = vv;
         }
         v[i] = vm;
@@ -201,7 +202,7 @@ void course_build(int which) {
     for (int pass = 0; pass < 2; pass++)
         for (int i = n - 1; i >= 0; i--) {
             const int32_t next = v[(i + 1) % n];
-            const int32_t lim = (int32_t)fx3_isqrt((uint64_t)((int64_t)next * next + 2 * 10 * 4 * 256));
+            const int32_t lim = (int32_t)fx3_isqrt((uint64_t)((int64_t)next * next + 2 * RIVAL_BRAKE * 4 * 256));
             if (v[i] > lim) v[i] = lim;
         }
     for (int i = 0; i < n; i++) course.seg[i].vmax = (uint8_t)(v[i] / 16 < 255 ? v[i] / 16 : 255);
