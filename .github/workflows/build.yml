@@ -41,7 +41,7 @@ jobs:
         run: |
           # (MAME needs a BIOS: not here. The card examples run on FAT16 and
           # FAT32 images, with dosfstools and mtools; exFAT and GPT need a Mac)
-          NO_MAME=1 test/run.sh racer racer-sac racer-usb
+          NO_MAME=1 test/run.sh racer racer-handling racer-sac racer-usb
 
       - name: lib/'s smoke tests (the MAME cores and helpers)
         run: lib/test.sh
@@ -93,7 +93,7 @@ jobs:
 
       - name: The models alone, for the simulator's pictures to match
         if: runner.os != 'Windows'
-        run: NO_MAME=1 test/run.sh racer racer-sac racer-usb
+        run: NO_MAME=1 test/run.sh racer racer-handling racer-sac racer-usb
 
       - name: The simulator, headless
         run: |

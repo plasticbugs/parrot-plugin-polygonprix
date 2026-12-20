@@ -338,6 +338,19 @@ if wanted racer; then
     PC_END=40000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1900:joy=fire 2000:joy= 6000:joy=fire 9000:joy=fire+right 9400:joy=fire 11000:key=1 11100:key= 13000:key=3 13100:key= 15000:key=4 15100:key= 17000:key=2 17100:key= 18000:key=# 18100:key= 19000:key=# 19100:key= 20000:joy=fire+left 20300:joy=fire 21000:spin=6 21600:spin=-6 22500:joy2=up 22600:joy2= 24000:joy= 25000:snap=race 30000:joy=fire+fire2 30000:key=* 33000:joy= 33000:key=" \
         run racer "$kit/src" $libs 'back to the menu'
 fi
+if wanted racer-handling; then
+    # the car and the rivals without pictures: an average driver stays on
+    # the road, and races against the field come out fair (test/handling.c)
+    printf '%s\n' racer-handling
+    mkdir -p "$out/racer-handling"
+    if cc -std=c11 -O2 -Wall -Wextra -I"$kit/lib" -I"$kit/src" "$kit/test/handling.c" "$kit/src/car.c" "$kit/src/track.c" \
+        "$kit/lib/fix3d/fix3d.c" -o "$out/racer-handling/handling" 2>"$out/racer-handling/build.log"; then
+        "$out/racer-handling/handling" >"$out/racer-handling/out.txt" || status=1
+        sed 's/^/  /' "$out/racer-handling/out.txt"
+    else
+        echo "  the build FAILED:"; sed 's/^/    /' "$out/racer-handling/build.log" | head; status=1
+    fi
+fi
 if wanted racer-sac; then
     # manual gears on a Super Action Controller: its speed roller (the
     # spinner) steers, yellow is the throttle, blue and purple change gear
