@@ -330,12 +330,12 @@ b2b_fails() {
 # pattern that starts with ! must not show ('!psg.* F0').
 libs="--src ../lib/poly/poly.c --src ../lib/g2buf/g2buf.c --src ../lib/fix3d/fix3d.c"
 if wanted racer; then
-    # the pages, then a race on the hand controller: the throttle, the
+    # the pages, then a race on the hand controller: the gas (right fire), the
     # stick's steering, the four views, a gear change and a pause; a spinner
     # (the Driving Module's wheel) and controller 2's gears; then the menu's
     # combo
     # shellcheck disable=SC2086
-    PC_END=40000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1900:joy=fire 2000:joy= 6000:joy=fire 9000:joy=fire+right 9400:joy=fire 11000:key=1 11100:key= 13000:key=3 13100:key= 15000:key=4 15100:key= 17000:key=2 17100:key= 18000:key=# 18100:key= 19000:key=# 19100:key= 20000:joy=fire+left 20300:joy=fire 21000:spin=6 21600:spin=-6 22500:joy2=up 22600:joy2= 24000:joy= 25000:snap=race 30000:joy=fire+fire2 30000:key=* 33000:joy= 33000:key=" \
+    PC_END=40000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1900:joy=fire 2000:joy= 6000:joy=fire2 9000:joy=fire2+right 9400:joy=fire2 11000:key=1 11100:key= 13000:key=3 13100:key= 15000:key=4 15100:key= 17000:key=2 17100:key= 18000:key=# 18100:key= 19000:key=# 19100:key= 20000:joy=fire2+left 20300:joy=fire2 21000:spin=6 21600:spin=-6 22500:joy2=up 22600:joy2= 24000:joy= 25000:snap=race 30000:joy=fire+fire2 30000:key=* 33000:joy= 33000:key=" \
         run racer "$kit/src" $libs 'back to the menu'
 fi
 if wanted racer-handling; then
@@ -353,8 +353,8 @@ if wanted racer-handling; then
 fi
 if wanted racer-sac; then
     # manual gears on a Super Action Controller: its speed roller (the
-    # spinner) steers, yellow is the throttle, blue and purple change gear
-    PC_END=16000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1700:joy=down 1800:joy= 1900:joy=fire 2000:joy= 6000:joy=fire 8500:key=blue 8600:key= 9000:key=blue 9100:key= 10000:spin=4 10100:spin=4 10500:spin=-4 10600:spin=-4 11000:key=purple 11100:key= 12000:snap=sac" \
+    # spinner) steers, orange is the gas, blue and purple change gear
+    PC_END=16000 PC_SCRIPT="800:joy=fire 900:joy= 1400:joy=fire 1500:joy= 1700:joy=down 1800:joy= 1900:joy=fire 2000:joy= 6000:joy=fire2 8500:key=blue 8600:key= 9000:key=blue 9100:key= 10000:spin=4 10100:spin=4 10500:spin=-4 10600:spin=-4 11000:key=purple 11100:key= 12000:snap=sac" \
         run racer-sac "$kit/src" $libs 'note "Polygon Prix"'
 fi
 if wanted racer-usb; then

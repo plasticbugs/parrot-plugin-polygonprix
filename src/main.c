@@ -54,10 +54,11 @@ static void read_inputs(inputs_t *in) {
     gamepad_t p;
     if (cvusb_pad(0, &p)) {
         const uint32_t b = p.buttons;
-        // the d-pad and the face buttons as the controller's; the stick is analog
+        // the d-pad and the face buttons as the controller's; the stick is analog.
+        // The left face button brakes (the left fire button), the bottom and right ones are the gas
         in->held |= (uint8_t)((b & GP_UP ? K_UP : 0) | (b & GP_DOWN ? K_DOWN : 0) | (b & GP_LEFT ? K_LEFT : 0) |
-                              (b & GP_RIGHT ? K_RIGHT : 0) | (b & GP_SOUTH ? K_FIRE_L : 0) |
-                              (b & (GP_EAST | GP_WEST) ? K_FIRE_R : 0));
+                              (b & GP_RIGHT ? K_RIGHT : 0) | (b & GP_WEST ? K_FIRE_L : 0) |
+                              (b & (GP_SOUTH | GP_EAST) ? K_FIRE_R : 0));
         in->stick_abs = true;
         in->stick_x = clamp16(p.lx * 16);
         in->stick_y = clamp16(p.ly * 16);
@@ -66,7 +67,7 @@ static void read_inputs(inputs_t *in) {
         in->throttle = p.rt;                    // a pad without analog triggers reads 0 or 255
         in->brake = p.lt;
 #else
-        in->held |= (uint8_t)((b & GP_ZR ? K_FIRE_L : 0) | (b & GP_ZL ? K_FIRE_R : 0));
+        in->held |= (uint8_t)((b & GP_ZR ? K_FIRE_R : 0) | (b & GP_ZL ? K_FIRE_L : 0));    // right the gas, left the brake
 #endif
         in->shift_up |= (b & GP_R) != 0;
         in->shift_down |= (b & GP_L) != 0;

@@ -45,6 +45,7 @@ static int wheel_still;
 static uint8_t prev_held, prev_held2, prev_menu;
 static int8_t prev_key = -1, prev_key2 = -1;
 static bool prev_up, prev_down, prev_view, prev_pause;
+static bool right_seen;                         // a right fire button was pressed (so not a Driving Module)
 
 static void go(int st) {
     state = st;
@@ -149,14 +150,21 @@ static void controls(const inputs_t *in, events_t *e) {
         d->steer = 0;
         d->steer_abs = in->stick_abs;
     }
-    // throttle and brake: analog triggers, or the fire buttons (the
-    // Driving Module's pedal is the left one)
+    // throttle and brake: analog triggers, or the fire buttons, the left
+    // one the brake and the right one the gas. The Driving Module's pedal
+    // is the left fire button and it has no right one: once a wheel has
+    // turned and no right fire button has ever been pressed, the left one
+    // is the gas
+    if (in->held & K_FIRE_R) right_seen = true;
     if (in->pedals && (in->throttle || in->brake)) {
         d->throttle = in->throttle;
         d->brake = in->brake;
-    } else {
+    } else if (in->spinner && !right_seen) {
         d->throttle = in->held & K_FIRE_L ? 255 : 0;
-        d->brake = in->held & K_FIRE_R ? 255 : 0;
+        d->brake = 0;
+    } else {
+        d->throttle = in->held & K_FIRE_R ? 255 : 0;
+        d->brake = in->held & K_FIRE_L ? 255 : 0;
     }
     // gears: the stick (either controller) up and down, or a pad's shoulders
     d->shift_up = (dig & K_UP) || (pressed2 & K_UP) || (in->shift_up && !prev_up);

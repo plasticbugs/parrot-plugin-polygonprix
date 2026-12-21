@@ -10,18 +10,19 @@ later.
 
 ## Controls
 
-- Hand controller: the stick steers, the left fire button is the
-  throttle and the right one the brake. With manual gears, push the stick
-  up or down to change gear. Keys 1 to 4 pick the view, and # pauses.
-- Super Action Controller: the speed roller steers, the yellow and orange
-  buttons are the throttle and the brake, and the purple and blue buttons
+- Hand controller: the stick steers, the right fire button is the gas
+  and the left one the brake. With manual gears, push the stick up or
+  down to change gear. Keys 1 to 4 pick the view, and # pauses.
+- Super Action Controller: the speed roller steers, the orange button is
+  the gas and the yellow one the brake, and the purple and blue buttons
   change gear.
-- Driving Module: the wheel steers and the pedal is the throttle. Change
-  gear with the stick of the controller in port 2.
+- Driving Module: the wheel steers and the pedal is the gas, once the
+  wheel has turned a little. Change gear with the stick of the controller
+  in port 2.
 - Roller Controller: the ball steers.
-- A USB game pad: the left stick steers, the right trigger is the
-  throttle and the left one the brake (A and B do the same). L and R change
-  gear, Y changes the view and Start pauses.
+- A USB game pad: the left stick steers, the right trigger is the gas
+  and the left one the brake. A and B are the gas too, and X the brake.
+  L and R change gear, Y changes the view and Start pauses.
 - RESET, or both fire buttons and \* held for 2 seconds (Select and Start
   on a USB pad): back to the cart's menu.
 
