@@ -5,8 +5,7 @@ rivals, four views and a clock that checkpoints add time to.
 
 Three courses: Meadow Ring for beginners, Harbour City, longer and
 hillier with tighter corners, and Summit Pass, a mountain road with
-hairpins. This is a test build. Records and the attract mode come
-later.
+hairpins. It doesn't keep records yet.
 
 ## Controls
 
