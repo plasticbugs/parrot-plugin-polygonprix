@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Parrot Cart contributors
 //
 // lib/fix3d's smoke test (the kit's own), run by lib/test.sh
+#define _GNU_SOURCE             // M_PI, with Linux's C library
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
